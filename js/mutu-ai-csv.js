@@ -1,154 +1,721 @@
 // ==========================================================================
-// CLOUDFLARE WORKER AI GEMINI — GENERATOR MUTU PUSKESMAS PRO v2.0
-// Endpoint: https://puskesmas-mutu-ai.sip-puskesmas-jambesari.workers.dev
-// Env Variables: GEMINI_API_KEY (Secret), APP_TOKEN (Jambesari2027!),
-//                GEMINI_MODEL (default: gemini-3.5-flash-lite)
+// GENERATOR MUTU PUSKESMAS PRO v2.0 by Anwar Hidayat
+// FILE 6/7 JS: js/mutu-ai-csv.js
+// Berisi: Toast AI, Pembaca Excel .xlsx (SheetJS + Native JS Fallback),
+//         Klien Cloudflare Worker (Tersembunyi), 22 Tugas AI Per Tahap,
+//         serta Ekspor 3 Jenis CSV (Tab / Induk / Semua) & Upload Smart-Merge
 // ==========================================================================
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-App-Token'
-};
+var MAX_AI_FILE_BYTES = 4 * 1024 * 1024; // 4 MB/file
+var _aiToastTimer = null;
 
-function jsonResponse(obj, status = 200) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' }
-  });
+function showAiToast(message, mode, autoHideMs) {
+    var box = $('aiToast'), icon = $('aiToastIcon'), txt = $('aiToastText');
+    if (!box || !txt) return;
+    if (_aiToastTimer) clearTimeout(_aiToastTimer);
+    box.className = 'ai-toast no-print' + (mode === 'success' ? ' is-success' : (mode === 'error' ? ' is-error' : ''));
+    if (icon) {
+        icon.className = mode === 'success'
+            ? 'fa-solid fa-circle-check'
+            : (mode === 'error' ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-spinner fa-spin');
+    }
+    txt.textContent = message;
+    box.style.display = 'flex';
+    if (autoHideMs && autoHideMs > 0) {
+        _aiToastTimer = setTimeout(function () { box.style.display = 'none'; }, autoHideMs);
+    }
 }
 
-const TASK_PROMPTS = {
-  ringkasan:
-    'Susun Ringkasan Eksekutif formal, padat, dan objektif (maksimal 115 kata agar muat 1 halaman bersama Kop Surat & tabel metrik) berdasarkan payload.metrikOtomatis. JSON: {"ringkasanNarasi":""}',
+function formatFileSizeID(bytes) {
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2).replace('.', ',') + ' MB';
+    return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
 
-  pendahuluan_bab1:
-    'Susun BAB I Pendahuluan lengkap & formal akademis sesuai regulasi payload.regulasi (tanpa Gambaran Umum; gunakan urutan Latar Belakang, Tujuan, Manfaat, Dasar Hukum). JSON: {"latarBelakang":"","tujuan":"","manfaat":"","dasarHukum":""}',
+// ==========================================================================
+// 1. PEMBACA FILE AI (.XLSX SHEETJS + NATIVE JS FALLBACK, PDF, GAMBAR, CSV, TXT)
+// ==========================================================================
 
-  spec_rows:
-    'Susun 4–6 baris realistis & lengkap untuk tabel instrumen mutu payload.judulTabel pada modul payload.tabNama. WAJIB gunakan exact key yang tercantum di payload.spesifikasiKolom dan patuhi rentang angka/pilihan. JSON: {"items":[{...}]}',
+function _colLettersToIndex(letters) {
+    var col = 0;
+    for (var i = 0; i < letters.length; i++) col = col * 26 + (letters.charCodeAt(i) - 64);
+    return Math.max(0, col - 1);
+}
 
-  masalah_potensial:
-    'Ekstrak 4–5 masalah potensial terukur dari payload.instrumenKhusus, catatan pengguna, dan file terunggah. JSON: {"items":[{"sumber":"","klaster":"","uraian":"","target":"","capaian":"","gap":"","masukIdentifikasi":true}]}',
+async function _inflateRawToText(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('Browser tidak mendukung dekompresi bawaan untuk .xlsx.');
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+}
 
-  identifikasi_usg:
-    'Rumuskan Identifikasi Masalah beserta dampak dan beri skor prioritas 1-5 sesuai metode payload.usgMethod (USG/USGF). JSON: {"identifikasi":[{"sumber":"","klaster":"","masalah":"","target":"","capaian":"","gap":"","dampak":""}],"usg":[{"klaster":"","masalah":"","u":5,"s":5,"g":5,"f":5,"keterangan":""}]}',
-
-  usg_score:
-    'Hitung skor objektif 1-5 (U,S,G,F) dan justifikasi untuk setiap baris pada payload.rows. JSON: {"rows":[{"index":0,"u":5,"s":5,"g":5,"f":5,"keterangan":""}]}',
-
-  perumusan_smart:
-    'Dari masalah prioritas #1, susun rumusan masalah 4W+1H, tema, judul proyek, dan Initial Goal prinsip SMART beserta angka baselineNum, targetNum, unit. JSON: {"rumusanMasalah":"","temaPerbaikan":"","judulPerbaikan":"","baselineNum":75,"targetNum":95,"unit":"%","smart":{"s":"","m":"","a":"","r":"","t":""},"smartNarasi":""}',
-
-  tqm_pqcdsme_ai:
-    'Analisis keterkaitan tema terhadap 7 unsur PQCDSME (kode: P,Q,C,D,S,M,E; relevansi: "Fokus Utama"|"Terkait Langsung"|"Dampak Tidak Langsung"). JSON: {"ringkasan":"","items":[{"kode":"P","relevansi":"","kondisiSaatIni":"","targetKontribusi":""}]}',
-
-  tqm_timeline_rencana_ai:
-    'Susun jadwal rencana boolean (planSlots panjang sama dengan payload.periodLabels) untuk Bab I–VIII. JSON: {"items":[{"bab":"Bab I","planSlots":[true,false],"catatan":""}]}',
-
-  tqm_timeline_realisasi_ai:
-    'Susun jadwal realisasi boolean (actualSlots panjang sama dengan payload.periodLabels), status ("Tepat Waktu"|"Lebih Cepat"|"Bergeser / Mundur"), catatanRealisasi, dan ringkasan. JSON: {"ringkasan":"","items":[{"bab":"Bab I","actualSlots":[true,false],"status":"Tepat Waktu","catatanRealisasi":""}]}',
-
-  akar_penyebab:
-    'Gali 4–5 cabang pendalaman 5 Whys hingga duri terkecil (w5) sesuai payload.method (fishbone: Man/Method/Material/Machine/Money/Environment; tree; rca). JSON: {"head":"","dampak":[""],"branches":[{"kode":"MT1","kategori":"Method","faktor":"","w1":"","w2":"","w3":"","w4":"","w5":""}]}',
-
-  tqm_ngt_ai:
-    'Berikan simulasi skor voting NGT (skala 1-5 per anggota di payload.voters) untuk kandidat pada payload.kandidat. JSON: {"catatanKesepakatan":"","rows":[{"kode":"MT1","scores":[5,5,4,5]}]}',
-
-  verifikasi_akar:
-    'Evaluasi bukti fakta lapangan/korelasi tiap kandidat penyebab dan tetapkan proporsi (%) yang berjumlah tepat 100 untuk penyebab terbuktiDominan=true. JSON: {"ringkasanDominan":"","rows":[{"kode":"MT1","terbuktiDominan":true,"kesimpulan":"Terbukti di Lapangan","faktaGap":"","proporsi":35}]}',
-
-  solusi_carl:
-    'WAJIB susun minimal 2 alternatif solusi untuk SETIAP akar pada payload.akarTerbuktiDominan (1 terpilih=true skor CARL tertinggi, 1 pembanding terpilih=false). JSON: {"items":[{"kodeAkar":"MT1","akarRef":"","alternatif":"","c":5,"a":5,"r":5,"l":5,"terpilih":true,"alasan":""}]}',
-
-  rencana_5w2h:
-    'Jabarkan tiap solusi terpilih menjadi 5W+2H (What=perbaikan duri terkecil, Why=duri besar/pangkal, How Much + Intermediate Target terukur). JSON: {"items":[{"kodeAkar":"MT1","akarRef":"","what":"","why":"","who":"","when":"","where":"","how":"","howMuch":"","intermediateTarget":"","interSebelum":40,"interTarget":100,"interSatuan":"%","estimasiBiaya":0,"sumberDana":"BLUD"}]}',
-
-  tqm_implementasi_ai:
-    'Susun laporan pelaksanaan nyata Bab V Implementasi (Do) dari payload.rencana5w2h dan catatan/file pengguna. JSON: {"ringkasanPelaksanaan":"","items":[{"kodeAkar":"MT1","akarRef":"","what":"","why":"","when":"","where":"","who":"","how":"","frekuensi":"","realisasiBiaya":0,"sumberDana":"","hasilPelaksanaan":"","capaianAngka":100,"capaianSatuan":"%","capaianUraian":""}]}',
-
-  tqm_monitoring_ai:
-    'Susun tren angka 12 bulan (months:[12 angka]) untuk indikator mutu, checklist ketepatan pelaksanaan, kesimpulan & RTL triwulanan. JSON: {"monthlyRows":[{"nama":"","target":95,"unit":"%","months":[80,82,84,86,88,90,91,92,94,95,96,97]}],"checklist":[{"kodeAkar":"MT1","akarRef":"","kegiatan":"","tepatWaktu":true,"tepatSasaran":true,"tepatTempat":true,"tepatMetode":true,"hambatan":""}],"kesimpulan":"","rtl":""}',
-
-  tqm_evaluasi_ai:
-    'Susun Evaluasi Tahunan: evaluasi Intermediate Target (sebelum/target/sesudah), evaluasi Initial Goal, statusBerhasil, kesimpulan, dampak positif/peluang, dampak negatif/mitigasi. JSON: {"intermediate":[{"kodeAkar":"MT1","akarRef":"","namaAkar":"","sebelum":40,"target":100,"sesudah":100,"satuan":"%","tercapai":true,"keterangan":""}],"initialGoal":{"uraian":"","sebelum":76,"target":90,"sesudah":94,"satuan":"%","tercapai":true},"statusBerhasil":true,"kesimpulan":"","dampakPositif":"","peluangPengembangan":"","dampakNegatif":"","upayaMitigasi":""}',
-
-  tqm_standar_baru_ai:
-    'Bakukan 100% rencana berhasil menjadi SK/SOP Standar Baru (SDCA). jenisDokumen: "SK & SOP Baru"|"SOP Baru"|"Perubahan / Revisi SOP"|"SK Kebijakan & Panduan". JSON: {"pernyataan":"","items":[{"kodeAkar":"MT1","akarRef":"","rencanaBerhasil":"","jenisDokumen":"SK & SOP Baru","namaDokumen":"","ringkasanStandar":"","pj":"","jadwalMonevSdca":"Bulanan","status":"Ditetapkan"}]}',
-
-  tqm_prototype_ai:
-    'Rancang Diagram Prototype Improvement 4 kolom (Input, 3-4 Langkah Inovasi, Output, Outcome & SDCA). JSON: {"judul":"","inputKondisi":[""],"langkahInovasi":[{"judul":"","uraian":""}],"outputMutu":[""],"outcomeDampak":[""],"narasi":""}',
-
-  tqm_rapat_tim_ai:
-    'Susun 5-6 rekap pertemuan tim (Bab I–VIII) lengkap jadwal, realisasi, agenda & kesimpulan. JSON: {"catatan":"","items":[{"pertemuanKe":"Pertemuan 1","tahapan":"","jadwalRencana":"","realisasiTanggal":"","tempat":"","pesertaHadir":"","agenda":"","kesimpulanHasil":""}]}',
-
-  induk_consolidate:
-    'Konsolidasikan seluruh 14 modul pada payload.rekap14Modul menjadi narasi Laporan Mutu Keseluruhan Puskesmas (Ringkasan, Analisis ILP 5 Klaster, Evaluasi Tahunan, Rekomendasi RTM, Penutup). JSON: {"ringkasanNarasi":"","analisisIlp":"","evaluasiTahunan":"","rekomendasiRtl":"","penutup":""}'
-};
-
-export default {
-  async fetch(req, env) {
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
-
-    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-    if (req.method === 'GET') {
-      return jsonResponse({ ok: true, service: 'Generator Mutu Puskesmas Pro v2.0 AI', model, apiKeyConfigured: !!env.GEMINI_API_KEY });
+async function parseXlsxNative(arrayBuffer) {
+    var bytes = new Uint8Array(arrayBuffer), dv = new DataView(arrayBuffer);
+    var eocdOffset = -1, minOff = Math.max(0, bytes.length - 65557);
+    for (var p = bytes.length - 22; p >= minOff; p--) {
+        if (dv.getUint32(p, true) === 0x06054b50) { eocdOffset = p; break; }
     }
-    if (req.method !== 'POST') return jsonResponse({ ok: false, error: 'Metode tidak didukung' }, 405);
-    if (env.APP_TOKEN && req.headers.get('X-App-Token') !== env.APP_TOKEN) {
-      return jsonResponse({ ok: false, error: 'Token akses tidak valid' }, 401);
+    if (eocdOffset < 0) throw new Error('Format file bukan arsip .xlsx yang valid.');
+
+    var totalEntries = dv.getUint16(eocdOffset + 10, true);
+    var ptr = dv.getUint32(eocdOffset + 16, true);
+    var decoder = new TextDecoder('utf-8'), entries = {};
+
+    for (var i = 0; i < totalEntries; i++) {
+        if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+        var nameLen = dv.getUint16(ptr + 28, true), extraLen = dv.getUint16(ptr + 30, true), commentLen = dv.getUint16(ptr + 32, true);
+        var name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+        entries[name] = { method: dv.getUint16(ptr + 10, true), compSize: dv.getUint32(ptr + 20, true), localOff: dv.getUint32(ptr + 42, true) };
+        ptr += 46 + nameLen + extraLen + commentLen;
     }
-    if (!env.GEMINI_API_KEY) return jsonResponse({ ok: false, error: 'GEMINI_API_KEY belum terpasang di Cloudflare Worker' }, 500);
 
-    try {
-      const body = await req.json();
-      const task = body.task || '';
-      const payload = body.payload || {};
-      const files = Array.isArray(body.files) ? body.files : [];
+    async function readEntry(name) {
+        var meta = entries[name]; if (!meta) return '';
+        var lo = meta.localOff;
+        var start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+        var slice = bytes.subarray(start, start + meta.compSize);
+        if (meta.method === 0) return decoder.decode(slice);
+        if (meta.method === 8) return await _inflateRawToText(slice);
+        return '';
+    }
 
-      const systemPrompt =
-        'Anda adalah Konsultan Senior Manajemen Mutu, Keselamatan Pasien, dan Akreditasi Puskesmas Indonesia ' +
-        '(menguasai PMK 19/2024 ILP 5 Klaster, PMK 30/2022 INM, PMK 34/2022 & KMK 165/2023 Akreditasi, PMK 27/2017 & Juknis PPI FKTP/ICRA, ' +
-        'PMK 11/2017 Keselamatan Pasien, PMK 52/2018 K3/HRA, MFK/HVA Kaiser Permanente, PMK 25/2019 & ISO 31000 ManRisk/FMEA, ' +
-        'PermenPANRB 14/2017 SKM 9 Unsur, Pedoman Audit Internal & RTM, serta siklus TQM PDCA–SDCA). ' +
-        'Gunakan bahasa Indonesia baku, objektif, formal akademis tanpa hiperbola, spesifik mengikuti data/file yang diberikan. ' +
-        'Balas HANYA JSON murni yang valid tanpa teks pengantar dan tanpa blok markdown.\n\n' +
-        'INSTRUKSI TUGAS:\n' + (TASK_PROMPTS[task] || 'Balas JSON valid sesuai permintaan pada payload.');
+    var xp = new DOMParser(), sharedStrings = [], sheetNames = [];
+    if (entries['xl/sharedStrings.xml']) {
+        var ssDoc = xp.parseFromString(await readEntry('xl/sharedStrings.xml'), 'application/xml');
+        Array.from(ssDoc.getElementsByTagName('si')).forEach(function (si) {
+            sharedStrings.push(Array.from(si.getElementsByTagName('t')).map(function (t) { return t.textContent || ''; }).join(''));
+        });
+    }
+    if (entries['xl/workbook.xml']) {
+        var wbDoc = xp.parseFromString(await readEntry('xl/workbook.xml'), 'application/xml');
+        Array.from(wbDoc.getElementsByTagName('sheet')).forEach(function (sn, idx) {
+            sheetNames.push(sn.getAttribute('name') || ('Sheet' + (idx + 1)));
+        });
+    }
 
-      const parts = [{ text: systemPrompt + '\n\nDATA & KONTEKS:\n' + JSON.stringify(payload) }];
-      for (const f of files) {
-        if (f && f.textContent) {
-          parts.push({ text: '[ISI FILE: ' + (f.name || 'lampiran') + ']\n' + String(f.textContent).slice(0, 28000) });
-        } else if (f && f.base64) {
-          parts.push({ inline_data: { mime_type: f.mimeType || 'application/pdf', data: f.base64 } });
+    var sheetKeys = Object.keys(entries).filter(function (k) { return /^xl\/worksheets\/sheet\d+\.xml$/i.test(k); }).sort(function (a, b) {
+        return (parseInt(a.replace(/\D+/g, ''), 10) || 0) - (parseInt(b.replace(/\D+/g, ''), 10) || 0);
+    });
+
+    var chunks = [];
+    for (var sk = 0; sk < sheetKeys.length; sk++) {
+        var doc = xp.parseFromString(await readEntry(sheetKeys[sk]), 'application/xml'), lines = [];
+        Array.from(doc.getElementsByTagName('row')).forEach(function (rw) {
+            var rowArr = [];
+            Array.from(rw.getElementsByTagName('c')).forEach(function (cell, cIdx) {
+                var m = (cell.getAttribute('r') || '').match(/^([A-Z]+)/i);
+                var colIdx = m ? _colLettersToIndex(m[1].toUpperCase()) : cIdx;
+                var tp = cell.getAttribute('t') || '', val = '';
+                if (tp === 's') {
+                    var vEl = cell.getElementsByTagName('v')[0];
+                    val = sharedStrings[vEl ? parseInt(vEl.textContent, 10) : -1] || '';
+                } else if (tp === 'inlineStr') {
+                    val = Array.from(cell.getElementsByTagName('t')).map(function (t) { return t.textContent || ''; }).join('');
+                } else {
+                    var vEl2 = cell.getElementsByTagName('v')[0];
+                    val = vEl2 ? (vEl2.textContent || '') : '';
+                }
+                rowArr[colIdx] = val;
+            });
+            if (rowArr.some(function (x) { return x && String(x).trim() !== ''; })) {
+                for (var fi = 0; fi < rowArr.length; fi++) if (rowArr[fi] === undefined) rowArr[fi] = '';
+                lines.push(rowArr.map(csvEscape).join(','));
+            }
+        });
+        if (lines.length) chunks.push('[SHEET: ' + (sheetNames[sk] || ('Sheet' + (sk + 1))) + ']\n' + lines.join('\n'));
+    }
+    if (!chunks.length) throw new Error('Tidak ditemukan data tabel pada file Excel .xlsx.');
+    return chunks.join('\n\n');
+}
+
+function readSingleFileForAi(file) {
+    return new Promise(function (resolve, reject) {
+        if (file.size > MAX_AI_FILE_BYTES) {
+            reject(new Error('File "' + file.name + '" (' + formatFileSizeID(file.size) + ') melebihi batas maksimal 4 MB.'));
+            return;
         }
-      }
+        var lower = String(file.name || '').toLowerCase();
+        var isXlsx = /\.xlsx$/.test(lower), isXlsOld = /\.xls$/.test(lower), isExcel = isXlsx || isXlsOld;
+        var isText = (file.type === 'text/plain' || file.type === 'text/csv' || /\.(txt|csv)$/.test(lower));
+        var reader = new FileReader();
 
-      const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + env.GEMINI_API_KEY;
-      const gResp = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
-        })
-      });
+        reader.onload = async function (ev) {
+            if (isExcel) {
+                if (typeof XLSX !== 'undefined') {
+                    try {
+                        var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                        var out = [];
+                        wb.SheetNames.forEach(function (sn) {
+                            var csvTxt = XLSX.utils.sheet_to_csv(wb.Sheets[sn], { blankrows: false });
+                            if (csvTxt && csvTxt.trim()) out.push('[SHEET: ' + sn + ']\n' + csvTxt);
+                        });
+                        resolve({ name: file.name, mimeType: 'text/plain', textContent: out.join('\n\n') });
+                        return;
+                    } catch (ex) {
+                        if (!isXlsx) { reject(new Error('Gagal membaca file Excel: ' + ex.message)); return; }
+                    }
+                }
+                if (isXlsx) {
+                    try {
+                        var nativeTxt = await parseXlsxNative(ev.target.result);
+                        resolve({ name: file.name, mimeType: 'text/plain', textContent: nativeTxt });
+                    } catch (err) { reject(new Error('Gagal membaca .xlsx "' + file.name + '": ' + err.message)); }
+                    return;
+                }
+                reject(new Error('Format lama .xls membutuhkan simpan ulang menjadi .xlsx atau .csv.'));
+            } else if (isText) {
+                resolve({ name: file.name, mimeType: 'text/plain', textContent: String(ev.target.result || '') });
+            } else {
+                var dataUrl = String(ev.target.result || '');
+                resolve({ name: file.name, mimeType: file.type || 'application/pdf', base64: dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : dataUrl });
+            }
+        };
+        reader.onerror = function () { reject(new Error('Gagal membaca file ' + file.name)); };
 
-      const rawTxt = await gResp.text();
-      let gJson = {};
-      try { gJson = JSON.parse(rawTxt); } catch {
-        return jsonResponse({ ok: false, error: 'Respons upstream Gemini bukan JSON (HTTP ' + gResp.status + ')' }, 502);
-      }
-      if (!gResp.ok) return jsonResponse({ ok: false, error: gJson.error?.message || ('Gemini HTTP ' + gResp.status) }, gResp.status);
+        if (isExcel) reader.readAsArrayBuffer(file);
+        else if (isText) reader.readAsText(file, 'UTF-8');
+        else reader.readAsDataURL(file);
+    });
+}
 
-      const candidateText = (gJson.candidates?.[0]?.content?.parts?.[0]?.text || '{}')
-        .replace(/^```json\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-
-      return jsonResponse({ ok: true, model, data: JSON.parse(candidateText) });
-    } catch (err) {
-      return jsonResponse({ ok: false, error: err.message || 'Kesalahan internal Worker' }, 500);
+function validateAiFileInput(inputId, infoId) {
+    var inp = $(inputId), infoEl = $(infoId);
+    if (!inp) return true;
+    var files = inp.files ? Array.from(inp.files) : [];
+    if (!files.length) { if (infoEl) { infoEl.textContent = ''; infoEl.className = 'file-info-text'; } return true; }
+    if (files.length > 3) {
+        alert('Maksimal 3 file sekaligus agar pemrosesan AI stabil.');
+        inp.value = '';
+        if (infoEl) { infoEl.textContent = 'Ditolak: maksimal 3 file sekaligus.'; infoEl.className = 'file-info-text is-error'; }
+        return false;
     }
-  }
-};
+    var bad = [], ok = [];
+    files.forEach(function (f) {
+        if (f.size > MAX_AI_FILE_BYTES) bad.push(f.name + ' (' + formatFileSizeID(f.size) + ')');
+        else ok.push(f.name + ' (' + formatFileSizeID(f.size) + ')');
+    });
+    if (bad.length) {
+        alert('Upload ditolak (> 4 MB):\n- ' + bad.join('\n- '));
+        inp.value = '';
+        if (infoEl) { infoEl.textContent = 'Ditolak (> 4 MB): ' + bad.join(', '); infoEl.className = 'file-info-text is-error'; }
+        return false;
+    }
+    if (infoEl) { infoEl.textContent = 'Siap diproses AI: ' + ok.join(' | '); infoEl.className = 'file-info-text is-valid'; }
+    return true;
+}
+
+function resetAiFileInput(inputId, infoId) {
+    if ($(inputId)) $(inputId).value = '';
+    if ($(infoId)) { $(infoId).textContent = ''; $(infoId).className = 'file-info-text'; }
+}
+
+async function callMutuAiWorker(task, payload, fileInputId, loadingMsg) {
+    showAiToast(loadingMsg || 'AI Gemini sedang menganalisis data...', 'loading');
+    try {
+        var files = [];
+        var inp = fileInputId ? $(fileInputId) : null;
+        if (inp && inp.files && inp.files.length) {
+            files = await Promise.all(Array.from(inp.files).slice(0, 3).map(readSingleFileForAi));
+        }
+        var resp = await fetch(AI_INTERNAL_CONFIG.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-App-Token': AI_INTERNAL_CONFIG.token },
+            body: JSON.stringify({ task: task, payload: payload, files: files })
+        });
+        var rawText = await resp.text();
+        var json = {};
+        try { json = JSON.parse(rawText); } catch (e) { throw new Error('Respons server tidak valid (HTTP ' + resp.status + ')'); }
+        if (!resp.ok || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
+        showAiToast('AI Gemini (' + (json.model || '3.5-flash-lite') + ') selesai memproses!', 'success', 2800);
+        return json.data;
+    } catch (err) {
+        showAiToast('Gagal AI: ' + err.message, 'error', 4800);
+        alert('Gagal memproses AI Gemini:\n' + err.message);
+        return null;
+    }
+}
+
+// ==========================================================================
+// 2. DISPATCHER 22 TUGAS AI KONTEKSTUAL PER TAHAP & KONSOLIDASI INDUK
+// ==========================================================================
+
+async function runAiStageTask(task, boxId) {
+    var c = state.cfg, t = getTabDef(currentTabId), d = state.tabs[currentTabId];
+    var narasiEl = $('aiNarasi_' + boxId), narasi = narasiEl ? narasiEl.value.trim() : '';
+    var fileId = $('aiFile_' + boxId) ? ('aiFile_' + boxId) : null;
+
+    var baseCtx = {
+        instansi: c.puskesmas + ' (' + c.pemda + ')',
+        tahun: c.tahun, tahunData: c.tahunData,
+        tabId: currentTabId, tabNama: t.nama, regulasi: t.reg,
+        pj: (d && d.pj) || t.pj, catatanUser: narasi
+    };
+
+    // 1. RINGKASAN EKSEKUTIF (TAB 1–14 ATAU TAB 15 INDUK)
+    if (task === 'ringkasan') {
+        var ex = buildAutoExecSummaryData(currentTabId);
+        var rExec = await callMutuAiWorker('ringkasan', Object.assign(baseCtx, { metrikOtomatis: ex.rows, narasiSaatIni: ex.autoText }), null, 'AI menyusun Ringkasan Eksekutif ' + t.short + '...');
+        if (rExec && rExec.ringkasanNarasi) {
+            getActiveDocObj().ringkasanNarasi = rExec.ringkasanNarasi;
+            renderActiveTabEditor(); triggerPreviewRefresh('anchor-ringkasan');
+        }
+        return;
+    }
+
+    // 2. KONSOLIDASI LAPORAN INDUK (TAB 15)
+    if (task === 'induk_consolidate') {
+        baseCtx.rekap14Modul = MUTU_TABS.filter(function (x) { return !x.isInduk; }).map(function (x) {
+            var td = state.tabs[x.id], mv = computeMonevStats(td);
+            return { modul: x.nama, terisi: isTabFilled(x.id), rataCapaian: mv.avg, tema: td.perumusan.temaPerbaikan, evaluasi: td.evaluasi.kesimpulan, jumlahSdca: (td.standarBaru.rows || []).length };
+        });
+        var rInd = await callMutuAiWorker('induk_consolidate', baseCtx, fileId, 'AI mengonsolidasikan 14 Modul Mutu menjadi Laporan Induk...');
+        if (!rInd) return;
+        ['ringkasanNarasi', 'analisisIlp', 'evaluasiTahunan', 'rekomendasiRtl', 'penutup'].forEach(function (k) {
+            if (rInd[k]) state.induk[k] = rInd[k];
+        });
+        renderActiveTabEditor(); triggerPreviewRefresh('anchor-ringkasan');
+        return;
+    }
+
+    if (!d) return;
+
+    // 3. BAB I PENDAHULUAN (Latar Belakang, Tujuan, Manfaat, Dasar Hukum)
+    if (task === 'bab1') {
+        var r1 = await callMutuAiWorker('pendahuluan_bab1', Object.assign(baseCtx, { judulDokumen: d.judul }), fileId, 'AI menyusun BAB I Pendahuluan ' + t.short + '...');
+        if (!r1) return;
+        if (r1.latarBelakang) d.pendahuluan.latarBelakang = r1.latarBelakang;
+        if (r1.tujuan) d.pendahuluan.tujuan = r1.tujuan;
+        if (r1.manfaat) d.pendahuluan.manfaat = r1.manfaat;
+        if (r1.dasarHukum) d.pendahuluan.dasarHukum = r1.dasarHukum;
+        renderActiveTabEditor(); triggerPreviewRefresh('bab1');
+        return;
+    }
+
+    // 4. INSTRUMEN KHUSUS MUTU (DINAMIS UNTUK SELURUH 21 SKEMA)
+    if (task.indexOf('spec:') === 0) {
+        var secKey = task.slice(5), sc = SPEC_SCHEMAS[secKey];
+        if (!sc) return;
+        var colSpec = sc.fields.filter(function (f) { return f.t !== 'ro'; }).map(function (f) {
+            return f.k + ' (' + f.l + (f.opts ? '; pilihan: ' + f.opts.join('/') : '') + (f.min !== undefined ? '; angka ' + f.min + '-' + f.max : '') + ')';
+        }).join(', ');
+        var rSp = await callMutuAiWorker('spec_rows', Object.assign(baseCtx, { judulTabel: sc.title, spesifikasiKolom: colSpec, dataSaatIni: (d.specs[secKey] || []).slice(0, 4) }), fileId, 'AI menyusun ' + sc.title + '...');
+        if (rSp && Array.isArray(rSp.items) && rSp.items.length) {
+            d.specs[secKey] = rSp.items.map(function (it) { it.id = nextUid('sp'); return it; });
+            applySpecSchemaCalc(secKey, d.specs[secKey]);
+            renderActiveTabEditor(); triggerPreviewRefresh('sec-' + secKey);
+        }
+        return;
+    }
+
+    // 5. MASALAH POTENSIAL
+    if (task === 'masalah_potensial') {
+        var rP = await callMutuAiWorker('masalah_potensial', Object.assign(baseCtx, { instrumenKhusus: d.specs }), fileId, 'AI mengekstrak Daftar Masalah Potensial...');
+        if (rP && Array.isArray(rP.items) && rP.items.length) {
+            d.potensial = rP.items.map(function (it) {
+                return { id: nextUid('mp'), sumber: it.sumber || SUMBER_MASALAH_OPTS[0], klaster: it.klaster || '', uraian: it.uraian || '', target: it.target || '-', capaian: it.capaian || '-', gap: it.gap || '-', masukIdentifikasi: it.masukIdentifikasi !== false };
+            });
+            renderActiveTabEditor(); triggerPreviewRefresh('tqm-pot');
+        }
+        return;
+    }
+
+    // 6. IDENTIFIKASI & USG/USGF
+    if (task === 'identifikasi_usg') {
+        var selPot = d.potensial.filter(function (p) { return p.masukIdentifikasi; });
+        var rIu = await callMutuAiWorker('identifikasi_usg', Object.assign(baseCtx, { usgMethod: d.usg.method, potensialTerpilih: selPot }), null, 'AI menyusun Identifikasi & Prioritas ' + d.usg.method.toUpperCase() + '...');
+        if (!rIu) return;
+        if (Array.isArray(rIu.identifikasi) && rIu.identifikasi.length) {
+            d.identifikasi = rIu.identifikasi.map(function (im) { return { id: nextUid('im'), potensialId: '', sumber: im.sumber || '', klaster: im.klaster || '', masalah: im.masalah || '', target: im.target || '-', capaian: im.capaian || '-', gap: im.gap || '-', dampak: im.dampak || '' }; });
+        }
+        if (Array.isArray(rIu.usg) && rIu.usg.length) {
+            d.usg.rows = rIu.usg.map(function (u) { return { id: nextUid('usg'), identId: '', klaster: u.klaster || '', masalah: u.masalah || '', u: clampScore(u.u), s: clampScore(u.s), g: clampScore(u.g), f: clampScore(u.f), keterangan: u.keterangan || '' }; });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('tqm-usg');
+        return;
+    }
+
+    // 7. SKORING USG/USGF SAJA
+    if (task === 'usg_score') {
+        var rUs = await callMutuAiWorker('usg_score', Object.assign(baseCtx, { usgMethod: d.usg.method, rows: d.usg.rows.map(function (r, idx) { return { index: idx, klaster: r.klaster, masalah: r.masalah }; }) }), null, 'AI menghitung skor ' + d.usg.method.toUpperCase() + '...');
+        if (rUs && Array.isArray(rUs.rows)) {
+            rUs.rows.forEach(function (it, i) {
+                var r = d.usg.rows[typeof it.index === 'number' ? it.index : i];
+                if (!r) return;
+                r.u = clampScore(it.u); r.s = clampScore(it.s); r.g = clampScore(it.g); r.f = clampScore(it.f);
+                if (it.keterangan) r.keterangan = it.keterangan;
+            });
+            renderActiveTabEditor(); triggerPreviewRefresh('tqm-usg');
+        }
+        return;
+    }
+
+    // 8. PERUMUSAN, TEMA, JUDUL & INITIAL GOAL SMART
+    if (task === 'perumusan_smart') {
+        var um = getUsgRankedMeta(d.usg), top = um.topIdx >= 0 ? d.usg.rows[um.topIdx] : { masalah: d.perumusan.rumusanMasalah };
+        var rRs = await callMutuAiWorker('perumusan_smart', Object.assign(baseCtx, { masalahPrioritas1: top }), null, 'AI menyusun Rumusan 4W+1H, Tema & Initial Goal SMART...');
+        if (!rRs) return;
+        if (rRs.rumusanMasalah) d.perumusan.rumusanMasalah = rRs.rumusanMasalah;
+        if (rRs.temaPerbaikan) d.perumusan.temaPerbaikan = rRs.temaPerbaikan;
+        if (rRs.judulPerbaikan) d.perumusan.judulPerbaikan = rRs.judulPerbaikan;
+        if (top.masalah) d.akar.head = top.masalah.slice(0, 90);
+        if (rRs.smart) Object.assign(d.initialGoal.smart, rRs.smart);
+        if (rRs.smartNarasi) d.initialGoal.smartNarasi = rRs.smartNarasi;
+        if (rRs.baselineNum !== undefined) d.initialGoal.baselineNum = parseFloat(rRs.baselineNum) || 0;
+        if (rRs.targetNum !== undefined) d.initialGoal.targetNum = parseFloat(rRs.targetNum) || 0;
+        if (rRs.unit !== undefined) d.initialGoal.unit = rRs.unit;
+        renderActiveTabEditor(); triggerPreviewRefresh('tqm-rumusan');
+        return;
+    }
+
+    // 9. PQCDSME
+    if (task === 'tqm_pqcdsme_ai') {
+        var rPq = await callMutuAiWorker('tqm_pqcdsme_ai', Object.assign(baseCtx, { rumusan: d.perumusan }), null, 'AI menganalisis 7 unsur PQCDSME...');
+        if (!rPq) return;
+        if (rPq.ringkasan) d.pqcdsme.ringkasan = rPq.ringkasan;
+        if (Array.isArray(rPq.items)) {
+            var mp = {}; rPq.items.forEach(function (x) { if (x.kode) mp[String(x.kode).toUpperCase()] = x; });
+            d.pqcdsme.items.forEach(function (cur) {
+                var f = mp[cur.kode];
+                if (f) {
+                    if (PQCDSME_RELEVANSI_OPTS.indexOf(f.relevansi) >= 0) cur.relevansi = f.relevansi;
+                    if (f.kondisiSaatIni) cur.kondisiSaatIni = f.kondisiSaatIni;
+                    if (f.targetKontribusi) cur.targetKontribusi = f.targetKontribusi;
+                }
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('tqm-pqcdsme');
+        return;
+    }
+
+    // 10. TIME LINE RENCANA & REALISASI
+    if (task === 'tqm_timeline_rencana_ai' || task === 'tqm_timeline_realisasi_ai') {
+        var isReal = (task === 'tqm_timeline_realisasi_ai');
+        var rTl = await callMutuAiWorker(task, Object.assign(baseCtx, { periodLabels: d.timeline.periodLabels, rows: d.timeline.rows, tema: d.perumusan.temaPerbaikan }), null, 'AI menyusun Time Line ' + (isReal ? 'Realisasi' : 'Rencana') + '...');
+        if (!rTl) return;
+        if (isReal && rTl.ringkasan) d.timeline.ringkasanRealisasi = rTl.ringkasan;
+        var pLen = d.timeline.periodLabels.length;
+        if (Array.isArray(rTl.items)) {
+            d.timeline.rows.forEach(function (rw, idx) {
+                var it = rTl.items[idx]; if (!it) return;
+                if (!isReal && Array.isArray(it.planSlots)) rw.planSlots = normalizeBoolSlots(it.planSlots, pLen);
+                if (isReal && Array.isArray(it.actualSlots)) rw.actualSlots = normalizeBoolSlots(it.actualSlots, pLen);
+                if (it.status) rw.status = it.status;
+                if (it.catatan) rw.catatan = it.catatan;
+                if (it.catatanRealisasi) rw.catatanRealisasi = it.catatanRealisasi;
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh(isReal ? 'lamp-tl' : 'tqm-tl-plan');
+        return;
+    }
+
+    // 11. AKAR PENYEBAB 5 WHYS
+    if (task === 'akar_penyebab') {
+        var rAk = await callMutuAiWorker('akar_penyebab', Object.assign(baseCtx, { method: d.akar.method, rumusanMasalah: d.perumusan.rumusanMasalah, tema: d.perumusan.temaPerbaikan }), null, 'AI menggali pendalaman 5 Whys (' + d.akar.method.toUpperCase() + ')...');
+        if (rAk && Array.isArray(rAk.branches) && rAk.branches.length) {
+            if (rAk.head) d.akar.head = rAk.head;
+            if (Array.isArray(rAk.dampak)) d.akar.treeDampak = rAk.dampak.join('\n');
+            d.akar.branches = rAk.branches.map(function (b, i) {
+                var cat = d.akar.method === 'fishbone' ? (FISHBONE_CATS.indexOf(b.kategori) >= 0 ? b.kategori : 'Method') : (b.kategori || 'Faktor');
+                return { id: nextUid('br'), kode: b.kode || assignAutoBranchCode([], d.akar.method, cat) + i, kategori: cat, faktor: b.faktor || b.w1 || '', w1: b.w1 || '', w2: b.w2 || '', w3: b.w3 || '', w4: b.w4 || '', w5: b.w5 || '' };
+            });
+            renderActiveTabEditor(); triggerPreviewRefresh('tqm-akar');
+        }
+        return;
+    }
+
+    // 12. VOTING NGT TIM
+    if (task === 'tqm_ngt_ai') {
+        var nMeta = computeNgtRanking(d.ngt, d.team);
+        var rNg = await callMutuAiWorker('tqm_ngt_ai', Object.assign(baseCtx, { voters: nMeta.voters, kandidat: d.ngt.rows }), null, 'AI membantu skoring Voting NGT Tim...');
+        if (!rNg) return;
+        if (rNg.catatanKesepakatan) d.ngt.catatan = rNg.catatanKesepakatan;
+        if (Array.isArray(rNg.rows)) {
+            d.ngt.rows.forEach(function (tgt, idx) {
+                var m = rNg.rows[idx]; if (!m || !Array.isArray(m.scores)) return;
+                tgt.scores = {};
+                nMeta.voters.forEach(function (v, vi) { tgt.scores[v.id] = parseInt(m.scores[vi], 10) || 1; });
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('tqm-ngt');
+        return;
+    }
+
+    // 13. VERIFIKASI AKAR DOMINAN & PIE 100%
+    if (task === 'verifikasi_akar') {
+        if (!d.verifikasi.rows.length) syncVerifikasiFromAkar();
+        var rVf = await callMutuAiWorker('verifikasi_akar', Object.assign(baseCtx, { verifMethod: d.verifikasi.method, penyebabDidugaDominan: d.verifikasi.rows }), null, 'AI menyusun Verifikasi Akar & Proporsi Pie 100%...');
+        if (!rVf) return;
+        if (Array.isArray(rVf.rows)) {
+            var opts = VERIF_KESIMPULAN_OPTS[d.verifikasi.method || 'lapangan'];
+            d.verifikasi.rows.forEach(function (rw, i) {
+                var it = rVf.rows[i]; if (!it) return;
+                rw.terbuktiDominan = it.terbuktiDominan !== false;
+                rw.kesimpulan = it.kesimpulan || (rw.terbuktiDominan ? opts[0] : opts[1]);
+                if (it.faktaGap) rw.faktaGap = it.faktaGap;
+                rw.proporsi = rw.terbuktiDominan ? (parseFloat(it.proporsi) || 25) : 0;
+            });
+        }
+        if (rVf.ringkasanDominan) d.verifikasi.kesimpulan = rVf.ringkasanDominan;
+        normalizeDominanProporsi();
+        return;
+    }
+
+    // 14. SOLUSI CARL (>=2 PER AKAR DOMINAN)
+    if (task === 'solusi_carl') {
+        var doms = d.verifikasi.rows.filter(function (r) { return r.terbuktiDominan; });
+        var rSl = await callMutuAiWorker('solusi_carl', Object.assign(baseCtx, { akarTerbuktiDominan: doms }), null, 'AI menyusun minimal 2 alternatif solusi (CARL) per akar...');
+        if (rSl && Array.isArray(rSl.items) && rSl.items.length) {
+            var dMap = {}; doms.forEach(function (dm) { dMap[String(dm.kode).toUpperCase()] = dm; });
+            d.solusi = rSl.items.map(function (it) {
+                var dm = dMap[String(it.kodeAkar || '').toUpperCase()];
+                return { id: nextUid('sol'), verifId: dm ? dm.id : '', kodeAkar: it.kodeAkar || (dm ? dm.kode : ''), akarRef: it.akarRef || (dm ? dm.penyebabDiduga : ''), alternatif: it.alternatif || '', c: clampScore(it.c), a: clampScore(it.a), r: clampScore(it.r), l: clampScore(it.l), terpilih: !!it.terpilih, alasan: it.alasan || '' };
+            });
+            renderActiveTabEditor(); triggerPreviewRefresh('tqm-sol');
+        }
+        return;
+    }
+
+    // 15. RENCANA PERBAIKAN 5W+2H
+    if (task === 'rencana_5w2h') {
+        var ch = d.solusi.filter(function (s) { return s.terpilih; });
+        var rP5 = await callMutuAiWorker('rencana_5w2h', Object.assign(baseCtx, { solusiTerpilih: ch }), null, 'AI menyusun Matriks 5W+2H & Intermediate Target...');
+        if (rP5 && Array.isArray(rP5.items) && rP5.items.length) {
+            d.plan5w2h = rP5.items.map(function (it) {
+                return { id: nextUid('p5'), solusiId: '', kodeAkar: it.kodeAkar || '', akarRef: it.akarRef || '', what: it.what || '', why: it.why || '', who: it.who || d.pj, when: it.when || '', where: it.where || c.puskesmas, how: it.how || '', howMuch: it.howMuch || 'Rp 0', intermediateTarget: it.intermediateTarget || '', interSebelum: parseFloat(it.interSebelum) || 0, interTarget: parseFloat(it.interTarget) || 100, interSatuan: it.interSatuan || '%', estimasiBiaya: parseFloat(it.estimasiBiaya) || 0, sumberDana: it.sumberDana || 'BLUD' };
+            });
+            renderActiveTabEditor(); triggerPreviewRefresh('tqm-5w2h');
+        }
+        return;
+    }
+
+    // 16. IMPLEMENTASI (DO)
+    if (task === 'tqm_implementasi_ai') {
+        var rIm = await callMutuAiWorker('tqm_implementasi_ai', Object.assign(baseCtx, { rencana5w2h: d.plan5w2h }), fileId, 'AI menyusun Laporan Implementasi (Do)...');
+        if (!rIm) return;
+        if (rIm.ringkasanPelaksanaan) d.implementasi.ringkasan = rIm.ringkasanPelaksanaan;
+        if (Array.isArray(rIm.items) && rIm.items.length) {
+            d.implementasi.rows = rIm.items.map(function (it) {
+                return { id: nextUid('imp'), planId: '', kodeAkar: it.kodeAkar || '', akarRef: it.akarRef || '', what: it.what || '', why: it.why || '', when: it.when || '', where: it.where || '', who: it.who || d.pj, how: it.how || '', frekuensi: it.frekuensi || '1 Kali', realisasiBiaya: parseFloat(it.realisasiBiaya) || 0, sumberDana: it.sumberDana || 'BLUD', hasilPelaksanaan: it.hasilPelaksanaan || '', capaianAngka: parseFloat(it.capaianAngka) || 100, capaianSatuan: it.capaianSatuan || '%', capaianUraian: it.capaianUraian || '' };
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('bab5');
+        return;
+    }
+
+    // 17. MONITORING BULANAN, CHECKLIST & RTL
+    if (task === 'tqm_monitoring_ai') {
+        var rMn = await callMutuAiWorker('tqm_monitoring_ai', Object.assign(baseCtx, { implementasi: d.implementasi.rows, monthlyRows: d.monitoring.monthlyRows }), fileId, 'AI menyusun Data Bulanan, Checklist Monev & RTL...');
+        if (!rMn) return;
+        if (Array.isArray(rMn.monthlyRows) && rMn.monthlyRows.length) {
+            d.monitoring.monthlyRows = rMn.monthlyRows.map(function (r) {
+                return { id: nextUid('mv'), nama: r.nama || '', target: parseFloat(r.target) || 100, unit: r.unit !== undefined ? r.unit : '%', months: Array.isArray(r.months) && r.months.length === 12 ? r.months : new Array(12).fill('') };
+            });
+        }
+        if (Array.isArray(rMn.checklist) && rMn.checklist.length) {
+            d.monitoring.checklist = rMn.checklist.map(function (ck) {
+                return { id: nextUid('chk'), implId: '', kodeAkar: ck.kodeAkar || '', akarRef: ck.akarRef || '', kegiatan: ck.kegiatan || '', tepatWaktu: ck.tepatWaktu !== false, tepatSasaran: ck.tepatSasaran !== false, tepatTempat: ck.tepatTempat !== false, tepatMetode: ck.tepatMetode !== false, hambatan: ck.hambatan || '' };
+            });
+        }
+        if (rMn.kesimpulan) d.monitoring.kesimpulan = rMn.kesimpulan;
+        if (rMn.rtl) d.monitoring.rtl = rMn.rtl;
+        renderActiveTabEditor(); triggerPreviewRefresh('bab6');
+        return;
+    }
+
+    // 18. EVALUASI TAHUNAN, PARETO & DAMPAK
+    if (task === 'tqm_evaluasi_ai') {
+        var rEv = await callMutuAiWorker('tqm_evaluasi_ai', Object.assign(baseCtx, { initialGoal: d.initialGoal, rencana5w2h: d.plan5w2h, monitoring: d.monitoring }), fileId, 'AI menyusun Evaluasi Tahunan, Pareto & Dampak...');
+        if (!rEv) return;
+        if (Array.isArray(rEv.intermediate) && rEv.intermediate.length) {
+            d.evaluasi.intermediate = rEv.intermediate.map(function (e) {
+                return { id: nextUid('evi'), planId: '', kodeAkar: e.kodeAkar || '', akarRef: e.akarRef || '', namaAkar: e.namaAkar || '', sebelum: parseFloat(e.sebelum) || 0, target: parseFloat(e.target) || 100, sesudah: parseFloat(e.sesudah) || 0, satuan: e.satuan || '%', tercapai: e.tercapai !== false, keterangan: e.keterangan || '' };
+            });
+        }
+        if (rEv.initialGoal) Object.assign(d.evaluasi.initialGoal, rEv.initialGoal);
+        if (rEv.statusBerhasil !== undefined) d.evaluasi.statusBerhasil = !!rEv.statusBerhasil;
+        ['kesimpulan', 'dampakPositif', 'peluangPengembangan', 'dampakNegatif', 'upayaMitigasi'].forEach(function (k) {
+            if (rEv[k]) d.evaluasi[k] = rEv[k];
+        });
+        renderActiveTabEditor(); triggerPreviewRefresh('bab7');
+        return;
+    }
+
+    // 19. STANDAR BARU (SDCA)
+    if (task === 'tqm_standar_baru_ai') {
+        var rSd = await callMutuAiWorker('tqm_standar_baru_ai', Object.assign(baseCtx, { implementasi: d.implementasi.rows, evaluasi: d.evaluasi }), null, 'AI menyusun Standar Baru SK/SOP (SDCA)...');
+        if (!rSd) return;
+        if (rSd.pernyataan) d.standarBaru.pernyataan = rSd.pernyataan;
+        if (Array.isArray(rSd.items) && rSd.items.length) {
+            d.standarBaru.rows = rSd.items.map(function (it) {
+                return { id: nextUid('sdca'), implId: '', kodeAkar: it.kodeAkar || '', akarRef: it.akarRef || '', rencanaBerhasil: it.rencanaBerhasil || '', jenisDokumen: SDCA_DOC_TYPES.indexOf(it.jenisDokumen) >= 0 ? it.jenisDokumen : 'SK & SOP Baru', namaDokumen: it.namaDokumen || '', ringkasanStandar: it.ringkasanStandar || '', pj: it.pj || d.pj, jadwalMonevSdca: it.jadwalMonevSdca || 'Bulanan', status: it.status || 'Ditetapkan' };
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('bab8');
+        return;
+    }
+
+    // 20. DIAGRAM PROTOTYPE IMPROVEMENT
+    if (task === 'tqm_prototype_ai') {
+        var rPr = await callMutuAiWorker('tqm_prototype_ai', Object.assign(baseCtx, { tema: d.perumusan.temaPerbaikan, plan5w2h: d.plan5w2h, evaluasi: d.evaluasi, sdca: d.standarBaru.rows }), null, 'AI merancang Diagram Prototype Improvement...');
+        if (!rPr) return;
+        if (rPr.judul) d.prototype.judul = rPr.judul;
+        if (Array.isArray(rPr.inputKondisi)) d.prototype.inputKondisi = rPr.inputKondisi;
+        if (Array.isArray(rPr.langkahInovasi)) d.prototype.langkahInovasi = rPr.langkahInovasi;
+        if (Array.isArray(rPr.outputMutu)) d.prototype.outputMutu = rPr.outputMutu;
+        if (Array.isArray(rPr.outcomeDampak)) d.prototype.outcomeDampak = rPr.outcomeDampak;
+        if (rPr.narasi) d.prototype.narasi = rPr.narasi;
+        renderActiveTabEditor(); triggerPreviewRefresh('proto-sec');
+        return;
+    }
+
+    // 21. REKAP PERTEMUAN TIM
+    if (task === 'tqm_rapat_tim_ai') {
+        var rMt = await callMutuAiWorker('tqm_rapat_tim_ai', Object.assign(baseCtx, { team: d.team, timeline: d.timeline }), null, 'AI menyusun Jadwal & Kesimpulan Pertemuan Tim...');
+        if (!rMt) return;
+        if (rMt.catatan) d.teamMeetings.catatan = rMt.catatan;
+        if (Array.isArray(rMt.items) && rMt.items.length) {
+            d.teamMeetings.rows = rMt.items.map(function (it, i) {
+                return { id: nextUid('mtg'), pertemuanKe: it.pertemuanKe || ('Pertemuan ' + (i + 1)), tahapan: it.tahapan || '', jadwalRencana: it.jadwalRencana || '', realisasiTanggal: it.realisasiTanggal || '', tempat: it.tempat || 'Ruang Mutu', pesertaHadir: it.pesertaHadir || '', agenda: it.agenda || '', kesimpulanHasil: it.kesimpulanHasil || '' };
+            });
+        }
+        renderActiveTabEditor(); triggerPreviewRefresh('lamp-mtg');
+    }
+}
+
+// ==========================================================================
+// 3. SIMPAN 3 JENIS CSV (PER TAB / INDUK SAJA / KESELURUHAN) & SMART-MERGE
+// ==========================================================================
+
+function csvEscape(val) {
+    var s = String(val === undefined || val === null ? '' : val);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function csvRow(cols) { return cols.map(csvEscape).join(','); }
+
+function parseCSV(text) {
+    if (!text) return [];
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    var rows = [], row = [], cur = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+        var ch = text[i], nx = text[i + 1];
+        if (inQ) {
+            if (ch === '"' && nx === '"') { cur += '"'; i++; }
+            else if (ch === '"') inQ = false;
+            else cur += ch;
+        } else {
+            if (ch === '"') inQ = true;
+            else if (ch === ',') { row.push(cur); cur = ''; }
+            else if (ch === '\r' && nx === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; i++; }
+            else if (ch === '\n' || ch === '\r') { row.push(cur); rows.push(row); row = []; cur = ''; }
+            else cur += ch;
+        }
+    }
+    if (cur.length || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+}
+
+function sanitizeFilename(name) {
+    return String(name || 'GeneratorMutu').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_').trim().slice(0, 110);
+}
+
+function saveToCSV(scope) {
+    var mode = 'ALL', target = 'all';
+    if (scope === 'tab') {
+        if (currentTabId === 'induk') { mode = 'INDUK_ONLY'; target = 'induk'; }
+        else { mode = 'TAB'; target = currentTabId; }
+    } else if (scope === 'induk_only') {
+        mode = 'INDUK_ONLY'; target = 'induk';
+    }
+
+    var lines = [
+        csvRow(['TYPE', 'TAB_ID', 'KEY', 'VALUE']),
+        csvRow(['APP', 'GENERATOR_MUTU_V2', mode, target]),
+        csvRow(['UI', '', 'paperSize', currentPaperSize]),
+        csvRow(['UI', '', 'fontFamily', currentFontFamily]),
+        csvRow(['UI', '', 'fontSize', String(currentFontSize)]),
+        csvRow(['UI', '', 'lineSpacing', currentLineSpacing])
+    ];
+
+    Object.keys(state.cfg).forEach(function (k) { lines.push(csvRow(['CFG', '', k, state.cfg[k]])); });
+
+    if (mode === 'INDUK_ONLY' || mode === 'ALL') {
+        Object.keys(state.induk).forEach(function (k) {
+            lines.push(csvRow(['INDUK', 'induk', k, JSON.stringify(state.induk[k])]));
+        });
+    }
+    if (mode === 'ALL') {
+        Object.keys(state.tabs).forEach(function (tid) {
+            Object.keys(state.tabs[tid]).forEach(function (k) {
+                lines.push(csvRow(['TAB', tid, k, JSON.stringify(state.tabs[tid][k])]));
+            });
+        });
+    } else if (mode === 'TAB' && state.tabs[target]) {
+        Object.keys(state.tabs[target]).forEach(function (k) {
+            lines.push(csvRow(['TAB', target, k, JSON.stringify(state.tabs[target][k])]));
+        });
+    }
+
+    var pusk = (state.cfg.puskesmas || 'Puskesmas').replace(/\s+/g, '_');
+    var label = mode === 'ALL' ? 'Keseluruhan_15Tab' : (mode === 'INDUK_ONLY' ? 'Induk_Saja' : 'Tab_' + target.toUpperCase());
+    var fname = sanitizeFilename('GeneratorMutu_' + label + '_' + (state.cfg.tahun || '2027') + '_' + pusk) + '.csv';
+
+    var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = fname; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    showAiToast('CSV tersimpan: ' + fname, 'success', 3000);
+}
+
+function uploadFromCSV(event) {
+    var file = event.target.files && event.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (e) {
+        try {
+            var rows = parseCSV(e.target.result);
+            if (!rows || rows.length < 2) throw new Error('Berkas CSV kosong atau tidak valid.');
+            var mode = 'ALL', target = '', importedCount = 0, touchedTabs = {};
+
+            rows.forEach(function (c) {
+                var tp = String(c[0] || '').trim().toUpperCase();
+                if (tp === 'APP' && /^GENERATOR_MUTU_V/i.test(c[1] || '')) {
+                    mode = c[2] || 'ALL'; target = c[3] || '';
+                } else if (tp === 'UI' && c[2] && mode === 'ALL') {
+                    if (c[2] === 'paperSize' && PAPER_SIZES[c[3]]) currentPaperSize = c[3];
+                    if (c[2] === 'fontFamily' && FONT_FAMILIES[c[3]]) currentFontFamily = c[3];
+                    if (c[2] === 'fontSize') currentFontSize = parseInt(c[3], 10) || 11;
+                    if (c[2] === 'lineSpacing' && LINE_SPACINGS[c[3]]) currentLineSpacing = c[3];
+                } else if (tp === 'CFG' && c[2] && mode !== 'TAB') {
+                    state.cfg[c[2]] = c[3] !== undefined ? c[3] : '';
+                } else if (tp === 'INDUK' && c[2] && mode !== 'TAB') {
+                    try { state.induk[c[2]] = JSON.parse(c[3]); importedCount++; } catch (ex1) {}
+                } else if (tp === 'TAB' && c[1] && state.tabs[c[1]] && c[2] && mode !== 'INDUK_ONLY') {
+                    try { state.tabs[c[1]][c[2]] = JSON.parse(c[3]); touchedTabs[c[1]] = 1; importedCount++; } catch (ex2) {}
+                }
+            });
+
+            if (!importedCount) throw new Error('Format berkas bukan CSV ekspor Generator Mutu.');
+
+            Object.keys(touchedTabs).forEach(function (tid) {
+                var td = state.tabs[tid];
+                Object.keys(td.specs || {}).forEach(function (sk) { applySpecSchemaCalc(sk, td.specs[sk]); });
+            });
+
+            applyPaperSizeStyles(currentPaperSize);
+            applyFontStyles();
+            applyLineSpacingStyles(currentLineSpacing);
+
+            if (mode === 'TAB' && state.tabs[target]) currentTabId = target;
+            else if (mode === 'INDUK_ONLY') currentTabId = 'induk';
+
+            renderNavbar(); renderTabBar(); renderSidebar(); triggerPreviewRefresh('anchor-kop');
+            var msg = mode === 'TAB'
+                ? ('Smart-Merge berhasil ke Tab ' + getTabDef(target).short + ' (tab lain tetap utuh).')
+                : (mode === 'INDUK_ONLY' ? 'CSV Laporan Induk Saja berhasil dimuat.' : ('CSV Keseluruhan (' + Object.keys(touchedTabs).length + ' Tab + Induk) berhasil dimuat.'));
+            showAiToast(msg, 'success', 3600);
+        } catch (err) {
+            alert('Gagal membaca CSV:\n' + err.message);
+        }
+    };
+    reader.readAsText(file, 'UTF-8');
+    event.target.value = '';
+}
