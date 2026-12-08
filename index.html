@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Mutu Puskesmas Pro v2.0 by Anwar Hidayat</title>
+    <link rel="icon" type="image/x-icon" href="generator.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=2.0">
+    <style id="dynamicPagePrintStyle">
+        @page { size: 210mm 297mm; margin: 0; }
+        @page portrait-page { size: 210mm 297mm; margin: 0; }
+        @page landscape-page { size: 297mm 210mm; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <!-- NOTIFIKASI PROSES AI (NON-BLOCKING) -->
+    <div id="aiToast" class="ai-toast no-print" style="display:none;">
+        <i class="fa-solid fa-spinner fa-spin" id="aiToastIcon"></i>
+        <span id="aiToastText">Memproses dengan AI Gemini...</span>
+    </div>
+
+    <!-- NAVBAR ATAS: KERTAS, TIPOGRAFI, 3 JENIS CSV & CETAK -->
+    <header id="appNavbar" class="navbar no-print"></header>
+
+    <!-- BILAH NAVIGASI 15 TAB PROGRAM & SUB-PROGRAM MUTU -->
+    <nav id="appTabBar" class="tab-bar no-print" aria-label="Navigasi 15 Modul Mutu"></nav>
+
+    <!-- KONTEN UTAMA: SIDEBAR EDITOR KIRI + KOLOM PREVIEW KANAN -->
+    <main class="main-container">
+        <aside id="appSidebar" class="sidebar no-print"></aside>
+
+        <section class="preview-column">
+            <div id="previewToolbar" class="preview-toolbar no-print"></div>
+            <div id="previewAreaContainer" class="preview-area"></div>
+        </section>
+    </main>
+
+    <!-- INPUT FILE TERSEMBUNYI UNTUK UPLOAD CSV & LOGO -->
+    <input type="file" id="inpUploadCSV" accept=".csv,text/csv" style="display:none;" onchange="uploadFromCSV(event)">
+
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="js/mutu-core.js?v=2.0"></script>
+    <script src="js/mutu-presets.js?v=2.0"></script>
+    <script src="js/mutu-charts.js?v=2.0"></script>
+    <script src="js/mutu-editors.js?v=2.0"></script>
+    <script src="js/mutu-renderer.js?v=2.0"></script>
+    <script src="js/mutu-ai-csv.js?v=2.0"></script>
+    <script src="js/mutu-app.js?v=2.0"></script>
+</body>
+</html>
