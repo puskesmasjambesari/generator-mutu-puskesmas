@@ -1,14 +1,14 @@
 // ==========================================================================
 // GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.1 by Anwar Hidayat
 // FILE 6/8 JS: js/mutu-renderer.js
-// Pembaruan v4.1:
-// - Cover s.d. Bab I & Penutup default Portrait; Bab II–IV & Lampiran Landscape
-// - Proteksi anti-overflow otomatis bila tabel lebar diubah user ke Portrait
-// - Warna fill berbeda & lencana jelas [INM], [IMPP], [IMPEL], [TEKNIS]
-// - Tabel Bulanan & Tabel Triwulanan dipisah di Bab III (Tim & Induk)
-// - 10 Tabel Monev terpisah per kelompok mutu (Hasil, Hambatan, Kesimpulan, RTL)
-// - Lampiran Hasil RTM per Triwulan otomatis dari 12 Tab di Laporan Induk
-// - Hapus "(PDSA Ringkas)", "(TW IV)", & ubah judul ke "Ringkasan Eksekutif"
+// Fitur v4.1:
+// - Cover s.d. Bab I & Penutup Portrait; Bab II–IV & Lampiran Landscape
+// - Anti-Overflow Otomatis untuk Tabel Lebar saat Diubah ke Portrait
+// - Fill Warna Khusus [INM] & [IMPP] + Lencana Label [INM]/[IMPP]/[IMPEL]
+// - Pemisahan Tabel Bulanan vs Tabel Triwulanan di Bab III (Tim & Induk)
+// - Bab IV Induk: 10 Tabel Monev Terpisah (INM, IMPP, IMPEL, PPI, KP, MFK,
+//   K3, ManRisk, SKM, Audit Internal) + Hasil Monev, Hambatan, Kesimpulan & RTL
+// - Lampiran Hasil RTM Lengkap per Triwulan (RTM I–IV) di Laporan Induk
 // ==========================================================================
 
 function getLogoSrc() { return customLogoDataUrl || 'Lambang_Bondowoso.jpg'; }
@@ -37,7 +37,7 @@ function parseRichTextToBlocks(rawText, useIndent, orientation) {
 }
 
 // ==========================================================================
-// 1. MESIN PAGINASI 1 SECTION FLOW PER BAB & PROTEKSI ANTI-OVERFLOW PORTRAIT
+// 1. MESIN PAGINASI 1 SECTION FLOW PER BAB + PROTEKSI ANTI-OVERFLOW PORTRAIT
 // ==========================================================================
 
 function createDocPageShell(options) {
@@ -76,6 +76,22 @@ function createTableSkeleton(cols, tableClass, isPortrait) {
     return tbl;
 }
 
+// Proteksi lapis kedua: bila tabel tetap lebih lebar dari area konten Portrait, otomatis skalakan muat 100% lebar
+function ensureTableFitsWidth(tblEl, bodyEl) {
+    if (!tblEl || !bodyEl) return;
+    var availW = bodyEl.clientWidth;
+    if (!availW || tblEl.scrollWidth <= availW + 1) return;
+    var ratio = Math.max(0.55, (availW - 2) / tblEl.scrollWidth);
+    var wrap = document.createElement('div');
+    wrap.className = 'table-scale-wrap';
+    tblEl.parentNode.insertBefore(wrap, tblEl);
+    wrap.appendChild(tblEl);
+    tblEl.style.width = tblEl.scrollWidth + 'px';
+    tblEl.style.transformOrigin = 'top left';
+    tblEl.style.transform = 'scale(' + ratio.toFixed(4) + ')';
+    wrap.style.height = Math.ceil(tblEl.offsetHeight * ratio + 4) + 'px';
+}
+
 function createTableRowEl(rowSpec, colCount) {
     var tr = document.createElement('tr');
     var isArr = Array.isArray(rowSpec);
@@ -100,31 +116,6 @@ function createTableRowEl(rowSpec, colCount) {
     }
     tr.innerHTML = html;
     return tr;
-}
-
-// Memastikan tabel tidak pernah melewati batas lebar halaman Portrait/Landscape
-function fitTableWithinBodyWidth(tblEl, bodyEl) {
-    if (!tblEl || !bodyEl) return;
-    var availW = bodyEl.clientWidth;
-    if (!availW || tblEl.scrollWidth <= availW + 1) return;
-
-    if (!tblEl.classList.contains('is-portrait-compact')) tblEl.classList.add('is-portrait-compact');
-    if (tblEl.scrollWidth > availW + 1 && !tblEl.classList.contains('is-portrait-ultra')) tblEl.classList.add('is-portrait-ultra');
-    if (tblEl.scrollWidth <= availW + 1) return;
-
-    // Fallback akhir: skala proporsional agar 100% aman di dalam batas margin
-    var ratio = Math.max(0.55, (availW - 1) / tblEl.scrollWidth);
-    var wrap = tblEl.parentElement && tblEl.parentElement.classList.contains('table-scale-wrap') ? tblEl.parentElement : null;
-    if (!wrap) {
-        wrap = document.createElement('div');
-        wrap.className = 'table-scale-wrap';
-        tblEl.parentNode.insertBefore(wrap, tblEl);
-        wrap.appendChild(tblEl);
-    }
-    tblEl.style.transformOrigin = 'top left';
-    tblEl.style.transform = 'scale(' + ratio.toFixed(4) + ')';
-    tblEl.style.width = Math.ceil(availW / ratio) + 'px';
-    wrap.style.height = Math.ceil(tblEl.offsetHeight * ratio) + 'px';
 }
 
 function paginateFlowBlocks(container, blocks, pageFactory) {
@@ -162,6 +153,7 @@ function paginateFlowBlocks(container, blocks, pageFactory) {
         if (blk.isTable) {
             var cols = blk.cols || [], rows = blk.rows || [];
             if (!cols.length) continue;
+            var isPort = (currentOrient !== 'landscape');
 
             var capNode = null;
             if (blk.tableTitle) {
@@ -172,7 +164,6 @@ function paginateFlowBlocks(container, blocks, pageFactory) {
                 currentBody.appendChild(capNode);
             }
 
-            var isPort = (currentOrient !== 'landscape');
             var tblEl = createTableSkeleton(cols, blk.tableClass, isPort);
             if (!capNode && blk.anchorId) tblEl.setAttribute('data-anchor', blk.anchorId);
             var tbodyEl = tblEl.querySelector('tbody');
@@ -188,21 +179,23 @@ function paginateFlowBlocks(container, blocks, pageFactory) {
                         if (capNode) currentBody.removeChild(capNode);
                         currentBody.removeChild(tblEl);
                         openNewPage(currentOrient);
+                        isPort = (currentOrient !== 'landscape');
                         if (capNode) currentBody.appendChild(capNode);
                         currentBody.appendChild(tblEl);
                         if (blk.anchorId) anchorPageMap[blk.anchorId] = pages.length;
                     } else if (tbodyEl.children.length > 1) {
                         tbodyEl.removeChild(tr);
-                        fitTableWithinBodyWidth(tblEl, currentBody);
+                        if (isPort) ensureTableFitsWidth(tblEl, currentBody);
                         openNewPage(currentOrient);
-                        tblEl = createTableSkeleton(cols, blk.tableClass, currentOrient !== 'landscape');
+                        isPort = (currentOrient !== 'landscape');
+                        tblEl = createTableSkeleton(cols, blk.tableClass, isPort);
                         tbodyEl = tblEl.querySelector('tbody');
                         tbodyEl.appendChild(tr);
                         currentBody.appendChild(tblEl);
                     }
                 }
             }
-            fitTableWithinBodyWidth(tblEl, currentBody);
+            if (isPort) ensureTableFitsWidth(tblEl, currentBody);
             continue;
         }
 
@@ -232,7 +225,7 @@ function paginateFlowBlocks(container, blocks, pageFactory) {
 }
 
 // ==========================================================================
-// 2. KOMPONEN RESMI (COVER PERIODE, KOP, PENGESAHAN, TTD, TOC, RINGKASAN)
+// 2. KOMPONEN RESMI (COVER, KOP, PENGESAHAN, TTD, TOC, RINGKASAN EKSEKUTIF)
 // ==========================================================================
 
 function buildCoverPage(opts) {
@@ -325,6 +318,7 @@ function insertPaginatedTOCPages(container, insertBeforeNode, tocEntries, startR
     return created;
 }
 
+// Label bersih: "RINGKASAN EKSEKUTIF" (tanpa sub-label "Narasi Ringkasan Eksekutif")
 function buildExecSummaryCardHtml(tabId, customNarrative) {
     var pm = getPeriodMeta(), ex = buildAutoExecSummaryData(tabId, pm.key);
     var nar = (customNarrative || '').trim() ? customNarrative.trim() : ex.autoText;
@@ -355,8 +349,15 @@ function _isTextInActivePeriod(periodText, twCount) {
     return true;
 }
 
-// TABEL A (BAB III): KHUSUS CAPAIAN BULANAN (TERPISAH DARI TABEL TRIWULANAN) + WARNA FILL INM/IMPP
-function buildPeriodMonthlyOnlyTableBlock(docObj, monthlyRows, tabId, key, babKey, anc, tableTitle, pm) {
+function _describeIndicatorScopeLabel(monthlyRows, tabId) {
+    var set = {};
+    (monthlyRows || []).forEach(function (r) { set[inferIndicatorCategory(r, tabId)] = 1; });
+    var ks = Object.keys(set);
+    return ks.length ? ('[' + ks.join(' & ') + ']') : '';
+}
+
+// TABEL BULANAN TERPISAH (JAN s.d. BULAN AKHIR PERIODE) + WARNA FILL INM/IMPP/IMPEL
+function buildMonthlyOnlyTableBlock(docObj, monthlyRows, key, babKey, anc, tableTitle, pm, tabId) {
     var orient = getSubOrient(docObj, key, babKey, 'landscape');
     var cols = ['No', 'Kategori', 'Indikator Mutu', 'Target'].concat(pm.months.map(function (m) { return MONTH_SHORT[m]; }));
     var rows = (monthlyRows || []).length ? monthlyRows.map(function (r, i) {
@@ -373,20 +374,18 @@ function buildPeriodMonthlyOnlyTableBlock(docObj, monthlyRows, tabId, key, babKe
         });
         return { anchorId: anc + '-' + i, rowClass: categoryRowClass(cat), cells: cs };
     }) : _emptyTableRow(cols.length);
+
     return { isTable: true, orientation: orient, tableClass: 'dense-table', tableTitle: tableTitle, cols: cols, rows: rows };
 }
 
-// TABEL B (BAB III): KHUSUS REKAP TRIWULANAN (TERPISAH DARI TABEL BULANAN) + WARNA FILL INM/IMPP
-function buildPeriodQuarterlyOnlyTableBlock(docObj, monthlyRows, tabId, key, babKey, anc, tableTitle, pm) {
+// TABEL REKAP TRIWULANAN TERPISAH (TW I s.d. PERIODE AKTIF + RATA2 + STATUS) + WARNA FILL INM/IMPP/IMPEL
+function buildTriwulanOnlyTableBlock(docObj, monthlyRows, key, babKey, anc, tableTitle, pm, tabId) {
     var orient = getSubOrient(docObj, key, babKey, 'landscape');
     var twCols = ['TW I', 'TW II', 'TW III', 'TW IV'].slice(0, pm.twCount);
-    var cols = ['No', 'Kategori', 'Indikator Mutu', 'Target'].concat(twCols);
-    if (pm.twCount === 4) cols.push('Rata2 Tahunan');
-    cols.push('Status ' + pm.short);
+    var cols = ['No', 'Kategori', 'Indikator Mutu', 'Target'].concat(twCols).concat(['Rata-rata Kumulatif', 'Status ' + pm.short]);
 
     var rows = (monthlyRows || []).length ? monthlyRows.map(function (r, i) {
-        var cat = inferIndicatorCategory(r, tabId);
-        var tw = calcMonevTriwulan(r, pm.key);
+        var cat = inferIndicatorCategory(r, tabId), tw = calcMonevTriwulan(r, pm.key);
         var met = tw.activeVal !== null && tw.activeVal >= (parseFloat(r.target) || 0);
         var stTxt = tw.activeVal === null ? 'Belum Ada Data' : (met ? 'Tercapai' : 'Belum Tercapai');
         var cs = [
@@ -396,13 +395,13 @@ function buildPeriodQuarterlyOnlyTableBlock(docObj, monthlyRows, tabId, key, bab
             { text: fmtOptVal(r.target) + (r.unit || ''), className: 'center-cell' }
         ];
         ['tw1', 'tw2', 'tw3', 'tw4'].slice(0, pm.twCount).forEach(function (k, idx) {
-            var isCur = (idx === pm.twCount - 1);
-            cs.push({ text: fmtOptVal(tw[k]) + (tw[k] !== null ? (r.unit || '') : ''), className: 'center-cell', style: isCur ? 'font-weight:bold;' : '' });
+            cs.push({ text: fmtOptVal(tw[k]) + (tw[k] !== null ? (r.unit || '') : ''), className: 'center-cell', style: idx === pm.twCount - 1 ? 'font-weight:bold;' : '' });
         });
-        if (pm.twCount === 4) cs.push({ text: fmtOptVal(tw.thn) + (tw.thn !== null ? (r.unit || '') : ''), className: 'center-cell', style: 'font-weight:bold;' });
+        cs.push({ text: fmtOptVal(tw.cum) + (tw.cum !== null ? (r.unit || '') : ''), className: 'center-cell', style: 'font-weight:bold;' });
         cs.push({ text: stTxt, className: getRiskBandClass(stTxt) });
         return { anchorId: anc + '-tw-' + i, rowClass: categoryRowClass(cat), cells: cs };
     }) : _emptyTableRow(cols.length);
+
     return { isTable: true, orientation: orient, tableClass: 'dense-table', tableTitle: tableTitle, cols: cols, rows: rows };
 }
 
@@ -426,27 +425,28 @@ function appendSchemaTableBlocks(blocks, docObj, secKey, rows, opts) {
     var orient = opts.orient || getSubOrient(docObj, opts.key, opts.babKey, sc.orient);
     var forceSep = shouldSeparateSection(docObj, opts.key, false);
     var cols = ['No'].concat(visibleFields.map(function (f) { return f.l; }));
+
     var tRows = filteredRows.length ? filteredRows.map(function (r, i) {
-        var rClass = '';
-        if (secKey === 'inm_tim') rClass = 'row-inm';
-        else if (secKey === 'impp_sel' && r.sepakat) rClass = 'row-impp';
-        else if (secKey === 'profil_mutu') rClass = categoryRowClass(r.kat || inferIndicatorCategory(r, docObj.id));
-        else if (secKey === 'impel_ilp') rClass = 'row-impel';
+        var rCat = '';
+        if (secKey === 'profil_mutu') rCat = inferIndicatorCategory(r, opts.tabId);
+        else if (secKey === 'inm_tim') rCat = 'INM';
+        else if (secKey === 'impp_sel' && r.sepakat) rCat = 'IMPP';
+        else if (secKey === 'impel_ilp') rCat = 'IMPEL';
 
         var cells = [{ text: String(i + 1), className: 'center-cell' }];
         visibleFields.forEach(function (f) {
             if (secKey === 'profil_mutu' && f.k === 'kat') {
-                cells.push({ rawHtml: categoryBadgeHtml(r.kat || inferIndicatorCategory(r, docObj.id)), className: 'center-cell' });
+                cells.push({ rawHtml: categoryBadgeHtml(rCat), className: 'center-cell' });
                 return;
             }
             var val = f.t === 'chk' ? (r[f.k] ? 'Ya' : 'Tidak') : (r[f.k] !== undefined && r[f.k] !== '' ? String(r[f.k]) : '-');
             var cls = (f.t === 'ro' || f.k === 'grd' || f.k === 'kat' || f.k === 'ver' || f.k === 'st') ? getRiskBandClass(val) : (f.t === 'num' || f.t === 'chk' ? 'center-cell' : '');
             cells.push({ text: val, className: cls });
         });
-        return { anchorId: opts.anc + '-' + i, rowClass: rClass, cells: cells };
+        return { anchorId: opts.anc + '-' + i, rowClass: categoryRowClass(rCat), cells: cells };
     }) : _emptyTableRow(cols.length);
 
-    if (secKey === 'rutin_skm_9' && rows.length) {
+    if ((secKey === 'rutin_skm_9' || secKey === 'skm_9') && rows.length) {
         var sm = calcSkmSummary(rows);
         tRows.push({
             rowClass: 'total-row',
@@ -460,38 +460,25 @@ function appendSchemaTableBlocks(blocks, docObj, secKey, rows, opts) {
         });
     }
 
-    if (opts.subHeader) {
-        blocks.push({ anchorId: opts.anc, orientation: orient, pageBreakBefore: forceSep, html: '<div class="ka-sub-header">' + opts.subHeader + '</div>' });
-    }
-    blocks.push({
-        anchorId: opts.subHeader ? '' : opts.anc, isTable: true, orientation: orient,
-        pageBreakBefore: !opts.subHeader && forceSep,
-        tableClass: 'dense-table', tableTitle: opts.tableTitle || ('Tabel ' + sc.title),
-        cols: cols, rows: tRows
-    });
+    if (opts.subHeader) blocks.push({ anchorId: opts.anc, orientation: orient, pageBreakBefore: forceSep, html: '<div class="ka-sub-header">' + opts.subHeader + '</div>' });
+    blocks.push({ anchorId: opts.subHeader ? '' : opts.anc, isTable: true, orientation: orient, pageBreakBefore: !opts.subHeader && forceSep, tableClass: 'dense-table', tableTitle: opts.tableTitle || ('Tabel ' + sc.title), cols: cols, rows: tRows });
 
     if (opts.withAutoChart) {
-        if (secKey === 'impp_sel') {
-            blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.kandidat || '-', val: parseNumericVal(r.skor) }; }), 'PARETO SELEKSI [IMPP] KESEPAKATAN SEMUA TIM (3H + 1P)', 'Urutan Skor Prioritas Kandidat IMPP Puskesmas', '') });
-        } else if (secKey === 'mfk_hva') {
-            blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.kjd || '-', val: parseNumericVal(r.ris) }; }), 'PARETO PERSENTASE RISIKO HVA (KAISER PERMANENTE)', 'Urutan Ancaman Bahaya MFK dari Risiko Tertinggi', '%') });
-        } else if (secKey === 'mr_fmea') {
-            blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.mod || r.prs || '-', val: parseNumericVal(r.rpn) }; }), 'PARETO SKOR RPN FMEA AWAL', 'Prioritas Proses Berisiko Tinggi Berdasarkan RPN (S × O × D)', '') });
-        } else if (secKey === 'icra_prg') {
-            blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.risiko || '-', val: parseNumericVal(r.skor) }; }), 'PARETO SKOR RISIKO ICRA PROGRAM PPI', 'Urutan Risiko Infeksi Berdasarkan Probabilitas × Dampak × Sistem', '') });
-        } else if (secKey === 'rutin_skm_9') {
-            blocks.push({ orientation: orient, html: buildComparisonBarSvgHtml('GRAFIK NILAI IKM 9 UNSUR PELAYANAN [INM 6 — SKM]', 'Standar PermenPANRB 14/2017 (Skala 0–100)', rows.map(function (r) { return { lbl: r.kd || '-', sub: (r.uns || '').slice(0, 12), val: parseNumericVal(r.ikm), col: '#0f766e' }; }), '') });
-        }
+        if (secKey === 'impp_sel') blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.kandidat || '-', val: parseNumericVal(r.skor) }; }), 'PARETO SELEKSI [IMPP] KESEPAKATAN SEMUA TIM (3H + 1P)', 'Urutan Skor Prioritas Kandidat IMPP Puskesmas', '') });
+        else if (secKey === 'mfk_hva') blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.kjd || '-', val: parseNumericVal(r.ris) }; }), 'PARETO PERSENTASE RISIKO HVA (KAISER PERMANENTE)', 'Urutan Ancaman Bahaya MFK dari Risiko Tertinggi', '%') });
+        else if (secKey === 'mr_fmea') blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.mod || r.prs || '-', val: parseNumericVal(r.rpn) }; }), 'PARETO SKOR RPN FMEA AWAL', 'Prioritas Proses Berisiko Tinggi Berdasarkan RPN (S × O × D)', '') });
+        else if (secKey === 'icra_prg') blocks.push({ orientation: orient, html: buildGenericParetoSvgHtml(rows.map(function (r) { return { lbl: r.risiko || '-', val: parseNumericVal(r.skor) }; }), 'PARETO SKOR RISIKO ICRA PROGRAM PPI', 'Urutan Risiko Infeksi Berdasarkan Probabilitas × Dampak × Sistem', '') });
+        else if (secKey === 'rutin_skm_9' || secKey === 'skm_9') blocks.push({ orientation: orient, html: buildComparisonBarSvgHtml('GRAFIK NILAI IKM 9 UNSUR PELAYANAN [INM 6 — SKM]', 'Standar PermenPANRB 14/2017 (Skala 0–100)', rows.map(function (r) { return { lbl: r.kd || '-', sub: (r.uns || '').slice(0, 12), val: parseNumericVal(r.ikm), col: '#0f766e' }; }), '') });
     }
 }
 
-function appendLampiransToBlocks(blocks, docObj, lampirans, anchorPrefix, startIdxOffset, forcedTotalCount) {
-    var lamps = lampirans || [], offset = startIdxOffset || 0;
-    var totalAll = forcedTotalCount !== undefined ? forcedTotalCount : (offset + lamps.length);
+function appendLampiransToBlocks(blocks, docObj, lampirans, anchorPrefix, startIdxOffset, totalCount) {
+    var lamps = lampirans || [], off = startIdxOffset || 0;
+    var tot = totalCount !== undefined ? totalCount : (off + lamps.length);
     lamps.forEach(function (lp, li) {
         var orient = normalizeOrientation(lp.orientation || 'landscape'), anc = (anchorPrefix || 'lamp') + '-' + li;
         var sep = shouldSeparateSection(docObj, anc, true);
-        var lbl = totalAll === 1 ? 'LAMPIRAN' : ('LAMPIRAN ' + getRoman(offset + li));
+        var lbl = tot === 1 ? 'LAMPIRAN' : ('LAMPIRAN ' + getRoman(off + li));
         var title = (lp.judul || '').trim().toUpperCase();
         blocks.push({ anchorId: anc, orientation: orient, pageBreakBefore: sep, html: '<div class="book-lamp-header">' + lbl + (title ? '<br>' + escapeHtml(title) : '') + '</div>' });
         parseRichTextToBlocks(lp.intro, false, orient).forEach(function (b) { blocks.push(b); });
@@ -499,9 +486,7 @@ function appendLampiransToBlocks(blocks, docObj, lampirans, anchorPrefix, startI
             if (!tb.cols || !tb.cols.length) return;
             blocks.push({ isTable: true, orientation: orient, tableClass: 'dense-table', tableTitle: (tb.judul || '').trim(), cols: tb.cols, rows: tb.rows || [] });
         });
-        if ((lp.outro || '').trim()) {
-            blocks.push({ orientation: orient, html: '<div class="lamp-outro-note">' + escapeHtml(lp.outro.trim()) + '</div>' });
-        }
+        if ((lp.outro || '').trim()) blocks.push({ orientation: orient, html: '<div class="lamp-outro-note">' + escapeHtml(lp.outro.trim()) + '</div>' });
     });
 }
 
@@ -514,11 +499,9 @@ function renderMutuTabPreview(container, tabId) {
     var pimpTitle = c.pimpinanJabatan || 'Kepala Puskesmas';
     var pageCount = 0, frontEntries = [], romanCounter = 1;
     var st = computePeriodStats(d.monthlyRows, pm.key);
+    var scopeLbl = _describeIndicatorScopeLabel(d.monthlyRows, tabId);
 
-    if (o.showCover) {
-        container.appendChild(buildCoverPage({ docKind: t.nama, judul: d.judul, subjudul: d.subjudul, penyusun: d.penyusun || d.pj }));
-        pageCount++;
-    }
+    if (o.showCover) { container.appendChild(buildCoverPage({ docKind: t.nama, judul: d.judul, subjudul: d.subjudul, penyusun: d.penyusun || d.pj })); pageCount++; }
     if (o.showPengesahan) {
         var rLbl = toSmallRoman(romanCounter++);
         container.appendChild(buildPengesahanPage({
@@ -549,86 +532,83 @@ function renderMutuTabPreview(container, tabId) {
         (ps.length ? ps : [{ orientation: oB1, html: '<p class="doc-para"><i>(Belum diisi)</i></p>' }]).forEach(function (b) { blocks.push(b); });
     });
 
-    // BAB II: PROFIL, TARGET & MANDATORI AWAL TAHUN (DEFAULT LANDSCAPE — 1 SECTION FLOW)
+    // BAB II: PROFIL, TARGET & INSTRUMEN MANDATORI AWAL TAHUN (DEFAULT LANDSCAPE — 1 SECTION FLOW)
     var oB2 = getSectionOrient(d, 'bab2', 'landscape'), b2Ltr = 65;
-    blocks.push({ anchorId: 'bab2', orientation: oB2, pageBreakBefore: shouldSeparateSection(d, 'bab2', true), html: '<div class="ka-sec-header is-bab-style">BAB II<br>PROFIL, TARGET INDIKATOR &amp; MANDATORI AWAL TAHUN</div>' });
+    blocks.push({ anchorId: 'bab2', orientation: oB2, pageBreakBefore: shouldSeparateSection(d, 'bab2', true), html: '<div class="ka-sec-header is-bab-style">BAB II<br>PROFIL, TARGET &amp; INSTRUMEN MANDATORI TIM</div>' });
     appendSchemaTableBlocks(blocks, d, 'profil_mutu', d.profilIndikator || [], {
-        key: 'profil_mutu', babKey: 'bab2', anc: 'profil-mutu',
-        subHeader: String.fromCharCode(b2Ltr++) + '. Profil &amp; Target Indikator Mutu ' + escapeHtml(t.short) + ' (INM / IMPP / IMPEL / Teknis)',
-        tableTitle: 'Tabel 2.1 Profil & Target Indikator Mutu ' + t.short + ' (Kuning = INM, Biru = IMPP, Hijau = IMPEL)'
+        key: 'profil_mutu', babKey: 'bab2', anc: 'profil-mutu', tabId: tabId,
+        subHeader: String.fromCharCode(b2Ltr++) + '. Profil Indikator Mutu ' + escapeHtml(t.short + ' ' + scopeLbl),
+        tableTitle: 'Tabel 2.1 Profil Indikator Mutu ' + t.short + ' ' + scopeLbl
     });
     (t.mandSecs || []).forEach(function (secKey, idx) {
         var sc = SPEC_SCHEMAS[secKey]; if (!sc) return;
         appendSchemaTableBlocks(blocks, d, secKey, d.specs[secKey] || [], {
-            key: 'sec_' + secKey, babKey: 'bab2', anc: 'sec-' + secKey,
+            key: 'sec_' + secKey, babKey: 'bab2', anc: 'sec-' + secKey, tabId: tabId,
             subHeader: String.fromCharCode(b2Ltr++) + '. ' + escapeHtml(sc.title),
             tableTitle: 'Tabel 2.' + (idx + 2) + ' ' + sc.title,
             withAutoChart: true
         });
     });
 
-    // BAB III: CAPAIAN BULANAN (TERPISAH), REKAP TW (TERPISAH) & LAPORAN RUTIN AKTUAL (DEFAULT LANDSCAPE)
+    // BAB III: CAPAIAN BULANAN (TERPISAH), REKAP TRIWULANAN (TERPISAH), GRAFIK & LAPORAN RUTIN AKTUAL (DEFAULT LANDSCAPE)
     var oB3 = getSectionOrient(d, 'bab3', 'landscape'), b3Ltr = 65;
+    blocks.push({ anchorId: 'bab3', orientation: oB3, pageBreakBefore: shouldSeparateSection(d, 'bab3', true), html: '<div class="ka-sec-header is-bab-style">BAB III<br>CAPAIAN INDIKATOR &amp; LAPORAN KEGIATAN RUTIN (' + escapeHtml(pm.docTag) + ')</div>' });
+
     var mvOrient = getSubOrient(d, 'monev_monthly', 'bab3', 'landscape');
-    var twRecOrient = getSubOrient(d, 'monev_tw_recap', 'bab3', 'landscape');
+    blocks.push({ anchorId: 'monev-monthly', orientation: mvOrient, pageBreakBefore: shouldSeparateSection(d, 'monev_monthly', false), html: '<div class="ka-sub-header">' + String.fromCharCode(b3Ltr++) + '. Tabel Capaian Bulanan Indikator Mutu ' + escapeHtml(scopeLbl) + ' (' + escapeHtml(pm.label) + ')</div>' });
+    blocks.push(buildMonthlyOnlyTableBlock(d, d.monthlyRows, 'monev_monthly', 'bab3', 'monev-row', 'Tabel 3.1A Capaian Bulanan Indikator Mutu ' + scopeLbl + ' (' + pm.label + ' ' + c.tahun + ')', pm, tabId));
 
-    blocks.push({ anchorId: 'bab3', orientation: oB3, pageBreakBefore: shouldSeparateSection(d, 'bab3', true), html: '<div class="ka-sec-header is-bab-style">BAB III<br>CAPAIAN INDIKATOR &amp; LAPORAN RUTIN (' + escapeHtml(pm.docTag) + ')</div>' });
+    var twOrient = getSubOrient(d, 'monev_tw_recap', 'bab3', 'landscape');
+    blocks.push({ anchorId: 'monev-tw-recap', orientation: twOrient, pageBreakBefore: shouldSeparateSection(d, 'monev_tw_recap', false), html: '<div class="ka-sub-header">' + String.fromCharCode(b3Ltr++) + '. Tabel Rekapitulasi Triwulanan Indikator Mutu ' + escapeHtml(scopeLbl) + ' (' + escapeHtml(pm.short) + ')</div>' });
+    blocks.push(buildTriwulanOnlyTableBlock(d, d.monthlyRows, 'monev_tw_recap', 'bab3', 'monev-row', 'Tabel 3.1B Rekapitulasi Capaian Triwulanan Indikator Mutu ' + scopeLbl + ' (' + pm.short + ' ' + c.tahun + ')', pm, tabId));
 
-    // A. TABEL BULANAN TERPISAH
-    blocks.push({ anchorId: 'monev-monthly', orientation: mvOrient, pageBreakBefore: shouldSeparateSection(d, 'monev_monthly', false), html: '<div class="ka-sub-header">' + String.fromCharCode(b3Ltr++) + '. Capaian Indikator Mutu Bulanan (' + escapeHtml(pm.label) + ')</div>' });
-    blocks.push(buildPeriodMonthlyOnlyTableBlock(d, d.monthlyRows, tabId, 'monev_monthly', 'bab3', 'monev-row', 'Tabel 3.1 Capaian Indikator Mutu Bulanan ' + t.short + ' (' + pm.label + ' ' + c.tahun + ')', pm));
-
-    // B. TABEL REKAP TRIWULANAN TERPISAH + GRAFIK TREN
-    blocks.push({ anchorId: 'monev-tw-recap', orientation: twRecOrient, pageBreakBefore: shouldSeparateSection(d, 'monev_tw_recap', false), html: '<div class="ka-sub-header">' + String.fromCharCode(b3Ltr++) + '. Rekapitulasi Capaian Indikator Mutu Triwulanan (' + escapeHtml(pm.short) + ')</div>' });
-    blocks.push(buildPeriodQuarterlyOnlyTableBlock(d, d.monthlyRows, tabId, 'monev_tw_recap', 'bab3', 'monev-twr', 'Tabel 3.2 Rekapitulasi Capaian Triwulanan ' + t.short + ' (' + pm.short + ' ' + c.tahun + ')', pm));
     if (d.showChart !== false) {
-        blocks.push({ anchorId: 'monev-chart', orientation: twRecOrient, html: buildMonitoringChartSvgHtml({ monthlyRows: d.monthlyRows, chartType: d.chartType }, pm.key) });
+        blocks.push({ anchorId: 'monev-chart', orientation: twOrient, html: buildMonitoringChartSvgHtml({ monthlyRows: d.monthlyRows, chartType: d.chartType }, pm.key) });
     }
 
-    // C dst. LAPORAN RUTIN / CAPAIAN AKTUAL MANDATORI TIM
     (t.rutinSecs || []).forEach(function (secKey, idx) {
         var sc = SPEC_SCHEMAS[secKey]; if (!sc) return;
         if (secKey === 'rutin_kp_budaya' && pm.twCount < 4) {
             blocks.push({ anchorId: 'rutin-rutin_kp_budaya', orientation: oB3, html: '<div class="ka-sub-header">' + String.fromCharCode(b3Ltr++) + '. Hasil Survei Budaya Keselamatan Pasien</div>' });
-            blocks.push({ orientation: oB3, html: '<p class="doc-para"><i>Survei Budaya Keselamatan Pasien dilaksanakan 1 (satu) kali setahun dan hasil capaiannya dilaporkan lengkap pada Laporan Tahunan.</i></p>' });
+            blocks.push({ orientation: oB3, html: '<p class="doc-para"><i>Survei Budaya Keselamatan Pasien dilaksanakan 1 (satu) kali setahun dan hasil surveinya dilaporkan lengkap pada Laporan Tahunan.</i></p>' });
             return;
         }
         appendSchemaTableBlocks(blocks, d, secKey, (d.rutin && d.rutin[secKey]) || [], {
-            key: 'rutin_' + secKey, babKey: 'bab3', anc: 'rutin-' + secKey,
+            key: 'rutin_' + secKey, babKey: 'bab3', anc: 'rutin-' + secKey, tabId: tabId,
             subHeader: String.fromCharCode(b3Ltr++) + '. ' + escapeHtml(sc.title) + ' (' + escapeHtml(pm.short) + ')',
-            tableTitle: 'Tabel 3.' + (idx + 3) + ' ' + sc.title,
-            filterPeriodRows: (secKey !== 'rutin_skm_9' && secKey !== 'rutin_kp_std' && secKey !== 'rutin_kp_skp'),
+            tableTitle: 'Tabel 3.' + (idx + 2) + ' ' + sc.title,
+            filterPeriodRows: (secKey !== 'rutin_skm_9' && secKey !== 'rutin_kp_std'),
             withAutoChart: (secKey === 'rutin_skm_9')
         });
     });
 
-    // BAB IV: MONITORING & EVALUASI PER TRIWULAN (HASIL, HAMBATAN, KESIMPULAN, RTL) — DEFAULT LANDSCAPE
+    // BAB IV: EVALUASI MONITORING, HAMBATAN, KESIMPULAN & RTL (DEFAULT LANDSCAPE — TANPA "(PDSA RINGKAS)")
     var oB4 = getSectionOrient(d, 'bab4', 'landscape');
-    var oTw4 = getSubOrient(d, 'monev_tw', 'bab4', 'landscape');
-    var oRtl4 = getSubOrient(d, 'pdsa_sec', 'bab4', 'landscape');
     var r0 = (d.monthlyRows || [])[0], tw0 = r0 ? calcMonevTriwulan(r0, 'tahunan') : {}, twKs = ['tw1', 'tw2', 'tw3', 'tw4'];
     var twList = ((d.triwulanEval && d.triwulanEval.length) ? d.triwulanEval : createDefaultTriwulanEval(c.tahun)).slice(0, pm.twCount);
-
-    blocks.push({ anchorId: 'bab4', orientation: oB4, pageBreakBefore: shouldSeparateSection(d, 'bab4', true), html: '<div class="ka-sec-header is-bab-style">BAB IV<br>MONITORING, EVALUASI &amp; RENCANA TINDAK LANJUT (' + escapeHtml(pm.docTag) + ')</div>' });
-    blocks.push({ anchorId: 'monev-tw', orientation: oTw4, pageBreakBefore: shouldSeparateSection(d, 'monev_tw', false), html: '<div class="ka-sub-header">A. Monitoring &amp; Evaluasi Per Triwulan — Hasil Monitoring, Hambatan, Kesimpulan &amp; RTL</div>' });
+    blocks.push({ anchorId: 'bab4', orientation: oB4, pageBreakBefore: shouldSeparateSection(d, 'bab4', true), html: '<div class="ka-sec-header is-bab-style">BAB IV<br>EVALUASI MONITORING, HAMBATAN &amp; RENCANA TINDAK LANJUT</div>' });
+    var oTw = getSubOrient(d, 'monev_tw', 'bab4', 'landscape');
+    blocks.push({ anchorId: 'monev-tw', orientation: oTw, pageBreakBefore: shouldSeparateSection(d, 'monev_tw', false), html: '<div class="ka-sub-header">A. Hasil Monitoring, Ketepatan, Hambatan, Kesimpulan &amp; RTL per Triwulan (' + escapeHtml(pm.short) + ')</div>' });
     blocks.push({
-        isTable: true, orientation: oTw4, tableClass: 'dense-table',
-        tableTitle: 'Tabel 4.1 Monitoring & Evaluasi Mutu ' + t.short + ' per Triwulan (' + pm.label + ')',
-        cols: ['Triwulan & Capaian', 'Ketepatan Pelaksanaan', 'Hasil Monitoring & Kesimpulan', 'Hambatan / Halangan', 'Rencana Tindak Lanjut (RTL)'],
+        isTable: true, orientation: oTw, tableClass: 'dense-table',
+        tableTitle: 'Tabel 4.1 Evaluasi Monitoring, Hambatan, Kesimpulan & RTL ' + t.short + ' (' + pm.label + ')',
+        cols: ['Triwulan & Hasil Monitoring', '4 Aspek Ketepatan', 'Hambatan / Halangan Lapangan', 'Kesimpulan Monitoring', 'Rencana Tindak Lanjut (RTL)'],
         rows: twList.map(function (ev, i) {
-            var capTxt = ev.periode + '\nCapaian: ' + fmtOptVal(tw0[twKs[i]]) + (r0 && r0.unit ? r0.unit : '') + (r0 ? (' (Tgt: ' + fmtOptVal(r0.target) + (r0.unit || '') + ')') : '');
+            var capTxt = ev.periode + '\nCapaian: ' + fmtOptVal(tw0[twKs[i]]) + (r0 && r0.unit ? r0.unit : '') + (r0 ? (' (Target: ' + fmtOptVal(r0.target) + (r0.unit || '') + ')') : '');
             var ket = 'Waktu: ' + (ev.tepatWaktu ? 'Tepat' : 'Tidak') + '\nMetode: ' + (ev.tepatMetode ? 'Tepat' : 'Tidak') + '\nSasaran: ' + (ev.tepatSasaran ? 'Tepat' : 'Tidak') + '\nTempat: ' + (ev.tepatTempat ? 'Tepat' : 'Tidak');
-            return { anchorId: 'monev-tw-' + i, cells: [{ text: capTxt, style: 'font-weight:bold;' }, ket, ev.kesimpulan || '-', ev.hambatan || '-', ev.caraMengatasi || '-'] };
+            return { anchorId: 'monev-tw-' + i, cells: [{ text: capTxt, style: 'font-weight:bold;' }, ket, ev.hambatan || '-', ev.kesimpulan || '-', ev.caraMengatasi || '-'] };
         })
     });
 
     var rtlShown = (d.pdsaRows || []).filter(function (r) { return _isTextInActivePeriod(r.periode, pm.twCount); });
-    blocks.push({ anchorId: 'pdsa-sec', orientation: oRtl4, pageBreakBefore: shouldSeparateSection(d, 'pdsa_sec', false), html: '<div class="ka-sub-header">B. Matriks Analisis Kesenjangan, Tindak Lanjut (RTL) &amp; Evaluasi Hasil</div>' });
+    var oRtl = getSubOrient(d, 'pdsa_sec', 'bab4', 'landscape');
+    blocks.push({ anchorId: 'pdsa-sec', orientation: oRtl, pageBreakBefore: shouldSeparateSection(d, 'pdsa_sec', false), html: '<div class="ka-sub-header">B. Matriks Analisis Kesenjangan &amp; Rencana Tindak Lanjut (RTL)</div>' });
     blocks.push({
-        isTable: true, orientation: oRtl4, tableClass: 'dense-table', tableTitle: 'Tabel 4.2 Matriks Analisis Kesenjangan & Rencana Tindak Lanjut (' + pm.short + ')',
-        cols: ['No', 'Periode', 'Indikator / Temuan', 'Capaian vs Target', 'Penyebab & Hambatan', 'Rencana Tindak Lanjut (RTL) & PJ', 'Hasil Evaluasi', 'Status'],
+        isTable: true, orientation: oRtl, tableClass: 'dense-table', tableTitle: 'Tabel 4.2 Matriks Analisis Kesenjangan & Tindak Lanjut ' + t.short + ' (' + pm.short + ')',
+        cols: ['No', 'Periode', 'Indikator / Temuan', 'Hasil Monitoring vs Target', 'Penyebab & Hambatan', 'Rencana Tindak Lanjut (RTL) & PJ', 'Kesimpulan / Evaluasi', 'Status'],
         rows: rtlShown.length ? rtlShown.map(function (r, i) {
-            return { anchorId: 'pdsa-row-' + i, cells: [{ text: String(i + 1), className: 'center-cell' }, { text: r.periode || '-', className: 'center-cell' }, r.indikator || '-', r.capaianVsTarget || '-', r.penyebab || '-', (r.rtl || '-') + (r.pj ? ('\nPJ: ' + r.pj) : ''), r.evaluasi || '-', { text: r.status || '-', className: getRiskBandClass(r.status) }] };
+            var cat = inferIndicatorCategory({ nama: r.indikator }, tabId);
+            return { anchorId: 'pdsa-row-' + i, rowClass: categoryRowClass(cat), cells: [{ text: String(i + 1), className: 'center-cell' }, { text: r.periode || '-', className: 'center-cell' }, r.indikator || '-', r.capaianVsTarget || '-', r.penyebab || '-', (r.rtl || '-') + (r.pj ? ('\nPJ: ' + r.pj) : ''), r.evaluasi || '-', { text: r.status || '-', className: getRiskBandClass(r.status) }] };
         }) : _emptyTableRow(8, 'Seluruh indikator pada periode ini telah mencapai target.')
     });
 
@@ -643,7 +623,6 @@ function renderMutuTabPreview(container, tabId) {
         blocks.push({ anchorId: 'anchor-ttd', orientation: oB5, html: '<div class="ka-end-sig-wrap">' + buildSignatureGridHtml(pimpTitle, c.kaPuskesmas, c.nipKa, d.pj || c.pjJabatan, c.pjNama, c.pjNip, d.tanggal) + (o.showTtdDinkes ? buildOptionalDinkesSigHtml() : '') + '</div>' });
     }
 
-    // LAMPIRAN INSTRUMEN PENGUKURAN AKREDITASI (DEFAULT LANDSCAPE)
     appendLampiransToBlocks(blocks, d, d.lampirans, 'lamp', 0, (d.lampirans || []).length);
 
     var footTitle = escapeHtml(t.short + ' (' + pm.short + ' ' + c.tahun + ') — ' + c.puskesmas);
@@ -657,9 +636,9 @@ function renderMutuTabPreview(container, tabId) {
         if (o.showRingkasan !== false) toc.push({ rowClass: 'toc-row-bab', titleHtml: 'RINGKASAN EKSEKUTIF (' + escapeHtml(pm.short) + ')', pageText: String(am['anchor-ringkasan'] || 1) });
         toc.push(
             { rowClass: 'toc-row-bab', titleHtml: 'BAB I &nbsp; PENDAHULUAN', pageText: String(am['bab1'] || 1) },
-            { rowClass: 'toc-row-bab', titleHtml: 'BAB II &nbsp; PROFIL, TARGET INDIKATOR &amp; MANDATORI AWAL TAHUN', pageText: String(am['bab2'] || 1) },
+            { rowClass: 'toc-row-bab', titleHtml: 'BAB II &nbsp; PROFIL, TARGET &amp; INSTRUMEN MANDATORI TIM', pageText: String(am['bab2'] || 1) },
             { rowClass: 'toc-row-bab', titleHtml: 'BAB III &nbsp; CAPAIAN INDIKATOR &amp; LAPORAN RUTIN (' + escapeHtml(pm.short) + ')', pageText: String(am['bab3'] || 1) },
-            { rowClass: 'toc-row-bab', titleHtml: 'BAB IV &nbsp; MONITORING, EVALUASI &amp; RENCANA TINDAK LANJUT', pageText: String(am['bab4'] || 1) },
+            { rowClass: 'toc-row-bab', titleHtml: 'BAB IV &nbsp; EVALUASI MONITORING, HAMBATAN &amp; RTL', pageText: String(am['bab4'] || 1) },
             { rowClass: 'toc-row-bab', titleHtml: 'BAB V &nbsp; REKOMENDASI &amp; PENUTUP', pageText: String(am['bab5'] || 1) }
         );
         (d.lampirans || []).forEach(function (lp, i) {
@@ -672,115 +651,20 @@ function renderMutuTabPreview(container, tabId) {
 }
 
 // ==========================================================================
-// 5. HELPER 10 TABEL MONEV TERPISAH DI LAPORAN INDUK (BAB IV)
-//    (INM, IMPP, IMPEL, PPI, KP, MFK, K3, ManRisk, SKM, Audit Internal)
+// 5. RENDERER TAB 13: LAPORAN INDUK KETUA TIM MUTU
+//    - 10 Tabel Monev Terpisah (INM, IMPP, IMPEL, PPI, KP, MFK, K3, ManRisk, SKM, Audit)
+//    - Lampiran Hasil RTM Lengkap per Triwulan (RTM I–IV) Otomatis dari 12 Tab
 // ==========================================================================
 
-function _buildTeamTwMonevRows(tabId, pm) {
-    var td = state.tabs[tabId], r0 = (td.monthlyRows || [])[0], tw0 = r0 ? calcMonevTriwulan(r0, 'tahunan') : {}, twKs = ['tw1', 'tw2', 'tw3', 'tw4'];
-    var evs = ((td.triwulanEval && td.triwulanEval.length) ? td.triwulanEval : createDefaultTriwulanEval(state.cfg.tahun)).slice(0, pm.twCount);
-    return evs.map(function (ev, i) {
-        return [
-            { text: ev.tw + '\n(' + fmtOptVal(tw0[twKs[i]]) + (r0 && r0.unit ? r0.unit : '') + ')', className: 'center-cell', style: 'font-weight:bold;' },
-            ev.kesimpulan || '-',
-            ev.hambatan || '-',
-            'Waktu:' + (ev.tepatWaktu ? 'Ya' : 'Tdk') + ', Metode:' + (ev.tepatMetode ? 'Ya' : 'Tdk') + ', Sasaran:' + (ev.tepatSasaran ? 'Ya' : 'Tdk') + '. ' + (ev.kesimpulan || '').slice(0, 90),
-            ev.caraMengatasi || '-'
-        ];
+function _buildGroupMonevTableBlocks(blocks, orient, letter, groupTitle, rows, rowCls) {
+    blocks.push({ orientation: orient, html: '<div class="ka-sub-header">' + letter + '. Monitoring &amp; Evaluasi ' + escapeHtml(groupTitle) + '</div>' });
+    blocks.push({
+        isTable: true, orientation: orient, tableClass: 'dense-table',
+        tableTitle: 'Tabel Monev ' + groupTitle + ' (Hasil Monitoring, Hambatan, Kesimpulan & RTL)',
+        cols: ['Lingkup / Periode', 'Hasil Monitoring', 'Hambatan / Halangan', 'Kesimpulan', 'Rencana Tindak Lanjut (RTL)'],
+        rows: rows.length ? rows.map(function (r) { return { rowClass: rowCls || '', cells: r }; }) : _emptyTableRow(5)
     });
 }
-
-function appendIndukSeparatedMonevBlocks(blocks, orient, pm) {
-    var c = state.cfg, secIdx = 65;
-
-    function pushMonevGroup(subTitle, tblTitle, rows, rowClass) {
-        blocks.push({ orientation: orient, html: '<div class="ka-sub-header">' + String.fromCharCode(secIdx++) + '. ' + subTitle + '</div>' });
-        blocks.push({
-            isTable: true, orientation: orient, tableClass: 'dense-table', tableTitle: tblTitle,
-            cols: ['Periode / Unit', 'Hasil Monitoring', 'Hambatan', 'Kesimpulan', 'Rencana Tindak Lanjut (RTL)'],
-            rows: rows.length ? rows.map(function (rw) {
-                return rowClass ? { rowClass: rowClass, cells: rw } : rw;
-            }) : _emptyTableRow(5)
-        });
-    }
-
-    // 1. MONEV KHUSUS [INM] (6 INDIKATOR NASIONAL MUTU)
-    var inms = collectCumulativeInmRows(pm.key);
-    pushMonevGroup(
-        'Monitoring &amp; Evaluasi Kelompok [INM] — 6 Indikator Nasional Mutu (' + escapeHtml(pm.short) + ')',
-        'Tabel 4.1 Monitoring & Evaluasi [INM] (' + pm.label + ' ' + c.tahun + ')',
-        inms.map(function (x) {
-            var td = state.tabs[x.tabId], ev = (td.triwulanEval && td.triwulanEval[pm.twCount - 1]) || {};
-            return [
-                { rawHtml: categoryBadgeHtml('INM') + '<strong>' + escapeHtml(x.code) + '</strong> (' + escapeHtml(x.tim) + ')', style: 'font-weight:bold;' },
-                x.nama + ': Capaian ' + pm.short + ' = ' + fmtOptVal(x.activeVal) + x.unit + ' (Target >= ' + formatNumberID(x.target) + x.unit + ')',
-                ev.hambatan || 'Tidak ada hambatan kritis',
-                'Status ' + pm.short + ': ' + x.status + '. ' + (ev.kesimpulan || ''),
-                ev.caraMengatasi || 'Pertahankan monitoring bulanan & kepatuhan SOP'
-            ];
-        }),
-        'row-inm'
-    );
-
-    // 2. MONEV KHUSUS [IMPP]
-    var imppR0 = (state.induk.imppMonthly || [])[0], imppTw = imppR0 ? calcMonevTriwulan(imppR0, 'tahunan') : {}, lkEvs = (state.tabs.lintas.triwulanEval || []).slice(0, pm.twCount), twKs = ['tw1', 'tw2', 'tw3', 'tw4'];
-    pushMonevGroup(
-        'Monitoring &amp; Evaluasi Kelompok [IMPP] — Indikator Mutu Prioritas Puskesmas (' + escapeHtml(pm.short) + ')',
-        'Tabel 4.2 Monitoring & Evaluasi [IMPP] (' + pm.label + ' ' + c.tahun + ')',
-        lkEvs.map(function (ev, i) {
-            var val = imppR0 ? fmtOptVal(imppTw[twKs[i]]) + (imppR0.unit || '%') : '-';
-            var met = imppR0 && imppTw[twKs[i]] !== null && imppTw[twKs[i]] >= imppR0.target;
-            return [
-                { rawHtml: categoryBadgeHtml('IMPP') + '<strong>' + escapeHtml(ev.tw) + '</strong>', className: 'center-cell' },
-                (imppR0 ? imppR0.nama : 'IMPP') + ': ' + val + ' (Target >= ' + (imppR0 ? imppR0.target : 95) + '%)',
-                ev.hambatan || '-',
-                (met ? 'Tercapai. ' : 'Belum Tercapai. ') + (ev.kesimpulan || ''),
-                ev.caraMengatasi || '-'
-            ];
-        }),
-        'row-impp'
-    );
-
-    // 3. MONEV KHUSUS [IMPEL] 5 KLASTER ILP
-    pushMonevGroup(
-        'Monitoring &amp; Evaluasi Kelompok [IMPEL] — 5 Klaster ILP (' + escapeHtml(pm.short) + ')',
-        'Tabel 4.3 Monitoring & Evaluasi [IMPEL] 5 Klaster ILP (' + pm.label + ' ' + c.tahun + ')',
-        ['klaster1', 'klaster2', 'klaster3', 'klaster4', 'lintas'].map(function (tid) {
-            var tDef = getTabDef(tid), td = state.tabs[tid], st = computePeriodStats(td.monthlyRows, pm.key);
-            var ev = (td.triwulanEval && td.triwulanEval[pm.twCount - 1]) || {};
-            return [
-                { rawHtml: categoryBadgeHtml('IMPEL') + '<strong>' + escapeHtml(tDef.short) + '</strong>' },
-                'Rata-rata ' + pm.short + ': ' + st.avg + '% (' + st.met + '/' + st.measured + ' indikator tercapai)',
-                ev.hambatan || '-',
-                ev.kesimpulan || '-',
-                ev.caraMengatasi || '-'
-            ];
-        }),
-        'row-impel'
-    );
-
-    // 4 s.d. 10. MONEV TERPISAH PER TIM TEKNIS (PPI, KP, MFK, K3, MANRISK, SKM, AUDIT INTERNAL)
-    [
-        ['ppi', 'Tim PPI (3 ICRA, HAIs, Audit, Pajanan, Diklat & KLB)', 'Tabel 4.4'],
-        ['kp', 'Tim Keselamatan Pasien (7 Std/Lkg, 6 SKP, IKP & Budaya KP)', 'Tabel 4.5'],
-        ['mfk', 'Tim MFK (HVA Kaiser, Inspeksi & 7 Indikator Utama MFK)', 'Tabel 4.6'],
-        ['k3', 'Tim K3 (HRA, Inspeksi, MCU/Kebugaran, KAK/PAK & 11 Indikator K3)', 'Tabel 4.7'],
-        ['manrisk', 'Tim Manajemen Risiko (Profil Risiko, Risiko Reaktif & FMEA)', 'Tabel 4.8'],
-        ['skm', 'Tim SKM & Pengaduan (9 Unsur SKM & SLA Keluhan)', 'Tabel 4.9'],
-        ['audit', 'Tim Audit Internal (Audit SOP INM/IMPP/IMPEL & LKS)', 'Tabel 4.10']
-    ].forEach(function (grp) {
-        pushMonevGroup(
-            'Monitoring &amp; Evaluasi ' + escapeHtml(grp[1]) + ' (' + escapeHtml(pm.short) + ')',
-            grp[2] + ' Monitoring & Evaluasi ' + grp[1] + ' (' + pm.label + ')',
-            _buildTeamTwMonevRows(grp[0], pm),
-            ''
-        );
-    });
-}
-
-// ==========================================================================
-// 6. RENDERER TAB 13: LAPORAN INDUK KETUA TIM MUTU + LAMPIRAN RTM PER TRIWULAN
-// ==========================================================================
 
 function renderIndukPreview(container) {
     var d = state.induk, c = state.cfg, o = d.opts || {}, pm = getPeriodMeta();
@@ -789,16 +673,13 @@ function renderIndukPreview(container) {
     var inmOk = inms.filter(function (x) { return x.status === 'Tercapai'; }).length;
     var pageCount = 0, frontEntries = [], romanCounter = 1;
 
-    if (o.showCover) {
-        container.appendChild(buildCoverPage({ docKind: 'LAPORAN INDUK MUTU PUSKESMAS', judul: d.judul, subjudul: d.subjudul, penyusun: d.penyusun }));
-        pageCount++;
-    }
+    if (o.showCover) { container.appendChild(buildCoverPage({ docKind: 'LAPORAN INDUK MUTU PUSKESMAS', judul: d.judul, subjudul: d.subjudul, penyusun: d.penyusun })); pageCount++; }
     if (o.showPengesahan) {
         var rLbl = toSmallRoman(romanCounter++);
         container.appendChild(buildPengesahanPage({
             docKind: 'Laporan Induk Ketua Tim Mutu (IMPP, 6 INM & RTM)', judul: d.judul, pj: c.pjJabatan, tanggal: d.tanggal, showDinkes: !!o.showTtdDinkes,
             summaryInfo: mods.filter(function (m) { return isTabFilled(m.id); }).length + '/12 Tim Mutu | ' + inmOk + '/6 INM Tercapai pada ' + pm.short,
-            statement: 'Laporan Induk Mutu Periode ' + pm.label + ' Tahun ' + c.tahun + ' ini menyatukan kinerja 12 Tim Mutu, monitoring IMPP kesepakatan semua tim, rekap kumulatif 6 INM, serta hasil Rapat Tinjauan Manajemen ' + c.puskesmas + '.'
+            statement: 'Laporan Induk Mutu Periode ' + pm.label + ' Tahun ' + c.tahun + ' ini menyatukan kinerja 12 Tim Mutu, monitoring IMPP, rekap kumulatif 6 INM, dan hasil RTM ' + c.puskesmas + '.'
         }, rLbl));
         frontEntries.push({ rowClass: 'toc-row-bab', titleHtml: 'LEMBAR PENGESAHAN', pageText: rLbl });
         pageCount++;
@@ -814,7 +695,7 @@ function renderIndukPreview(container) {
     blocks.push({ orientation: 'portrait', html: '<table class="ka-meta-strip"><tr><td style="width:52%;"><strong>Ketua Tim Mutu:</strong> ' + escapeHtml(c.pjNama) + '</td><td style="width:48%;"><strong>Periode:</strong> ' + escapeHtml(pm.label + ' ' + c.tahun) + '</td></tr></table>' });
     if (o.showRingkasan !== false) blocks.push({ anchorId: 'anchor-ringkasan', orientation: 'portrait', html: buildExecSummaryCardHtml('induk', d.ringkasanNarasi) });
 
-    // BAB I: STATUS & CAPAIAN 12 TIM MUTU (DEFAULT LANDSCAPE)
+    // BAB I (DEFAULT LANDSCAPE): STATUS 12 TIM MUTU
     var o1 = getSectionOrient(d, 'i1', 'landscape');
     blocks.push({ anchorId: 'ind-i1', orientation: o1, pageBreakBefore: shouldSeparateSection(d, 'i1', true), html: '<div class="ka-sec-header is-bab-style">BAB I<br>STATUS &amp; RINGKASAN CAPAIAN 12 TIM MUTU (' + escapeHtml(pm.short) + ')</div>' });
     blocks.push({
@@ -822,68 +703,80 @@ function renderIndukPreview(container) {
         cols: ['No', 'Tim Mutu / Program', 'Penanggung Jawab', 'Status', 'Capaian ' + pm.short, 'Aksi RTL'],
         rows: mods.map(function (t, i) {
             var td = state.tabs[t.id], st = computePeriodStats(td.monthlyRows, pm.key);
-            return [
-                { text: String(i + 1), className: 'center-cell' },
-                t.nama,
-                td.pj || t.pj,
-                { text: isTabFilled(t.id) ? 'Terisi' : 'Kosong', className: isTabFilled(t.id) ? 'band-low' : 'band-med' },
-                { text: st.avg + ' (' + st.met + '/' + st.measured + ')', className: 'center-cell', style: 'font-weight:bold;' },
-                { text: String((td.pdsaRows || []).length), className: 'center-cell' }
-            ];
+            return [{ text: String(i + 1), className: 'center-cell' }, t.nama, td.pj || t.pj, { text: isTabFilled(t.id) ? 'Terisi' : 'Kosong', className: isTabFilled(t.id) ? 'band-low' : 'band-med' }, { text: st.avg + ' (' + st.met + '/' + st.measured + ')', className: 'center-cell', style: 'font-weight:bold;' }, { text: String((td.pdsaRows || []).length), className: 'center-cell' }];
         })
     });
 
-    // BAB II: KUMULATIF 6 [INM] NASIONAL (DEFAULT LANDSCAPE + FILL KUNING KHUSUS INM)
+    // BAB II (DEFAULT LANDSCAPE): KUMULATIF 6 INM NASIONAL (FILL KUNING KHUSUS INM)
     var o2 = getSectionOrient(d, 'i2', 'landscape');
     var inmTwCols = ['TW I', 'TW II', 'TW III', 'TW IV'].slice(0, pm.twCount);
-    var inmCols = ['Kode', 'Tim Pemilik', 'Indikator Nasional Mutu [INM] (PMK 30/2022)', 'Target'].concat(inmTwCols).concat(['Status ' + pm.short]);
     blocks.push({ anchorId: 'ind-i2', orientation: o2, pageBreakBefore: shouldSeparateSection(d, 'i2', true), html: '<div class="ka-sec-header is-bab-style">BAB II<br>REKAPITULASI KUMULATIF 6 INDIKATOR NASIONAL MUTU [INM]</div>' });
     blocks.push({
-        isTable: true, orientation: o2, tableClass: 'dense-table', tableTitle: 'Tabel 2. Capaian Kumulatif 6 [INM] (' + pm.label + ') — Ditarik Otomatis dari Tim Pemilik',
-        cols: inmCols,
+        isTable: true, orientation: o2, tableClass: 'dense-table', tableTitle: 'Tabel 2. Capaian Kumulatif 6 [INM] (PMK 30/2022) — Periode ' + pm.label,
+        cols: ['Kode', 'Kategori', 'Tim Pemilik', 'Indikator Nasional Mutu [INM]', 'Target'].concat(inmTwCols).concat(['Status ' + pm.short]),
         rows: inms.map(function (x) {
-            var cs = [
-                { rawHtml: categoryBadgeHtml('INM') + '<strong>' + escapeHtml(x.code) + '</strong>', className: 'center-cell' },
-                x.tim,
-                { text: x.nama, style: 'font-weight:bold;' },
-                { text: '>=' + formatNumberID(x.target) + x.unit, className: 'center-cell' }
-            ];
-            ['tw1', 'tw2', 'tw3', 'tw4'].slice(0, pm.twCount).forEach(function (k, idx) {
-                cs.push({ text: fmtOptVal(x[k]) + (x[k] !== null ? x.unit : ''), className: 'center-cell', style: idx === pm.twCount - 1 ? 'font-weight:bold;' : '' });
-            });
+            var cs = [{ text: x.code, className: 'center-cell', style: 'font-weight:bold;' }, { rawHtml: categoryBadgeHtml('INM'), className: 'center-cell' }, x.tim, { text: x.nama, style: 'font-weight:bold;' }, { text: '>=' + formatNumberID(x.target) + x.unit, className: 'center-cell' }];
+            ['tw1', 'tw2', 'tw3', 'tw4'].slice(0, pm.twCount).forEach(function (k, idx) { cs.push({ text: fmtOptVal(x[k]) + (x[k] !== null ? x.unit : ''), className: 'center-cell', style: idx === pm.twCount - 1 ? 'font-weight:bold;' : '' }); });
             cs.push({ text: x.status, className: getRiskBandClass(x.status) });
             return { rowClass: 'row-inm', cells: cs };
         })
     });
-    blocks.push({
-        orientation: o2,
-        html: buildComparisonBarSvgHtml(
-            'KOMPARASI CAPAIAN 6 INDIKATOR NASIONAL MUTU [INM] (' + pm.short + ')',
-            'Rekap Kumulatif Ketua Tim Mutu dari Tim PPI, Tim KP, Klaster 4, Klaster 2 & Tim SKM',
-            inms.map(function (x) { return { lbl: x.code, sub: x.tim, val: x.activeVal || 0, col: x.status === 'Tercapai' ? '#0f766e' : '#d97706' }; }),
-            ''
-        )
-    });
+    blocks.push({ orientation: o2, html: buildComparisonBarSvgHtml('KOMPARASI CAPAIAN 6 INDIKATOR NASIONAL MUTU [INM] (' + pm.short + ')', 'Rekap Kumulatif Ketua Tim Mutu dari Tim PPI, Tim KP, Klaster 4, Klaster 2 & Tim SKM', inms.map(function (x) { return { lbl: x.code, sub: x.tim, val: x.activeVal || 0, col: x.status === 'Tercapai' ? '#0f766e' : '#d97706' }; }), '') });
 
-    // BAB III: PENETAPAN & MONITORING [IMPP] (BULANAN & TW TERPISAH — DEFAULT LANDSCAPE + FILL BIRU)
+    // BAB III (DEFAULT LANDSCAPE): PENETAPAN & MONITORING [IMPP] (BULANAN & TW TERPISAH, FILL BIRU KHUSUS IMPP)
     var o3 = getSectionOrient(d, 'i3', 'landscape');
     blocks.push({ anchorId: 'ind-i3', orientation: o3, pageBreakBefore: shouldSeparateSection(d, 'i3', true), html: '<div class="ka-sec-header is-bab-style">BAB III<br>PENETAPAN &amp; MONITORING [IMPP] (KESEPAKATAN SEMUA TIM)</div>' });
     appendSchemaTableBlocks(blocks, d, 'impp_sel', d.imppSel || [], { key: 'i_impp_sel', babKey: 'i3', anc: 'ind-impp-sel', subHeader: 'A. Seleksi [IMPP] Lintas Tim (Metode 3H + 1P)', tableTitle: 'Tabel 3.1 Seleksi Kandidat [IMPP] Kesepakatan Semua Tim', withAutoChart: true });
     appendSchemaTableBlocks(blocks, d, 'profil_mutu', d.imppProfil || [], { key: 'i_impp_prof', babKey: 'i3', anc: 'ind-impp-prof', subHeader: 'B. Profil Indikator [IMPP] Terpilih', tableTitle: 'Tabel 3.2 Profil Indikator Mutu Prioritas Puskesmas [IMPP]' });
 
     var oImMv = getSubOrient(d, 'i_impp_mv', 'i3', 'landscape');
-    blocks.push({ anchorId: 'ind-impp-mv', orientation: oImMv, pageBreakBefore: shouldSeparateSection(d, 'i_impp_mv', false), html: '<div class="ka-sub-header">C. Monitoring Bulanan [IMPP] (' + escapeHtml(pm.label) + ')</div>' });
-    blocks.push(buildPeriodMonthlyOnlyTableBlock(d, d.imppMonthly, 'induk', 'i_impp_mv', 'i3', 'ind-impp-mv', 'Tabel 3.3 Capaian Bulanan [IMPP] (' + pm.label + ' ' + c.tahun + ')', pm));
-    blocks.push({ orientation: oImMv, html: '<div class="ka-sub-header">D. Rekapitulasi Triwulanan &amp; Grafik Tren [IMPP] (' + escapeHtml(pm.short) + ')</div>' });
-    blocks.push(buildPeriodQuarterlyOnlyTableBlock(d, d.imppMonthly, 'induk', 'i_impp_mv', 'i3', 'ind-impp-tw', 'Tabel 3.4 Rekapitulasi Triwulanan [IMPP] (' + pm.short + ' ' + c.tahun + ')', pm));
+    blocks.push({ anchorId: 'ind-impp-mv', orientation: oImMv, pageBreakBefore: shouldSeparateSection(d, 'i_impp_mv', false), html: '<div class="ka-sub-header">C. Tabel Capaian Bulanan [IMPP] (' + escapeHtml(pm.label) + ')</div>' });
+    blocks.push(buildMonthlyOnlyTableBlock(d, d.imppMonthly, 'i_impp_mv', 'i3', 'ind-impp-mv', 'Tabel 3.3A Capaian Bulanan [IMPP] (' + pm.label + ' ' + c.tahun + ')', pm, 'induk'));
+    blocks.push({ orientation: oImMv, html: '<div class="ka-sub-header">D. Tabel Rekapitulasi Triwulanan [IMPP] (' + escapeHtml(pm.short) + ')</div>' });
+    blocks.push(buildTriwulanOnlyTableBlock(d, d.imppMonthly, 'i_impp_mv', 'i3', 'ind-impp-mv', 'Tabel 3.3B Rekapitulasi Triwulanan [IMPP] (' + pm.short + ' ' + c.tahun + ')', pm, 'induk'));
     blocks.push({ orientation: oImMv, html: buildMonitoringChartSvgHtml({ monthlyRows: d.imppMonthly, chartType: 'control', chartTitle: 'CONTROL CHART TREN [IMPP] (' + pm.short + ' ' + c.tahun + ')', chartUnit: '%' }, pm.key) });
 
-    // BAB IV: 10 TABEL MONITORING & EVALUASI TERPISAH PER KELOMPOK MUTU (DEFAULT LANDSCAPE)
-    var o4 = getSectionOrient(d, 'i4', 'landscape');
-    blocks.push({ anchorId: 'ind-i4', orientation: o4, pageBreakBefore: shouldSeparateSection(d, 'i4', true), html: '<div class="ka-sec-header is-bab-style">BAB IV<br>MONITORING &amp; EVALUASI MUTU PER KELOMPOK (INM, IMPP, IMPEL &amp; TIM TEKNIS)</div>' });
-    appendIndukSeparatedMonevBlocks(blocks, o4, pm);
+    // BAB IV (DEFAULT LANDSCAPE): 10 TABEL MONEV TERPISAH PER KELOMPOK MUTU (HASIL MONEV, HAMBATAN, KESIMPULAN & RTL)
+    var o4 = getSectionOrient(d, 'i4', 'landscape'), twIdx = pm.twCount - 1;
+    blocks.push({ anchorId: 'ind-i4', orientation: o4, pageBreakBefore: shouldSeparateSection(d, 'i4', true), html: '<div class="ka-sec-header is-bab-style">BAB IV<br>MONITORING &amp; EVALUASI TERPISAH PER KELOMPOK MUTU (' + escapeHtml(pm.docTag) + ')</div>' });
 
-    // BAB V: ANALISIS ILP, REKOMENDASI RTM & PENUTUP (DEFAULT PORTRAIT — MENYATU TTD)
+    // 1. INM
+    _buildGroupMonevTableBlocks(blocks, o4, 'A', 'Kelompok [INM] (6 Indikator Nasional Mutu)', inms.map(function (x) {
+        var td = state.tabs[x.tabId], ev = (td.triwulanEval && td.triwulanEval[twIdx]) || {};
+        return [x.code + ' (' + x.tim + ')\n' + x.nama, pm.short + ': ' + fmtOptVal(x.activeVal) + x.unit + ' (Tgt >=' + formatNumberID(x.target) + x.unit + ') — ' + x.status, ev.hambatan || '-', ev.kesimpulan || '-', ev.caraMengatasi || '-'];
+    }), 'row-inm');
+
+    // 2. IMPP
+    var lkEv = (state.tabs.lintas.triwulanEval && state.tabs.lintas.triwulanEval[twIdx]) || {};
+    _buildGroupMonevTableBlocks(blocks, o4, 'B', 'Kelompok [IMPP] (Indikator Mutu Prioritas Puskesmas)', (d.imppMonthly || []).map(function (r) {
+        var tw = calcMonevTriwulan(r, pm.key);
+        return [pm.short + '\n' + (r.nama || 'IMPP'), 'Capaian: ' + fmtOptVal(tw.activeVal) + '% (Target >= ' + fmtOptVal(r.target) + '%)', lkEv.hambatan || '-', lkEv.kesimpulan || '-', lkEv.caraMengatasi || '-'];
+    }), 'row-impp');
+
+    // 3. IMPEL (5 Klaster ILP)
+    _buildGroupMonevTableBlocks(blocks, o4, 'C', 'Kelompok [IMPEL] (Tim Mutu Klaster 1 s.d. Lintas Klaster)', ['klaster1', 'klaster2', 'klaster3', 'klaster4', 'lintas'].map(function (tid) {
+        var td = state.tabs[tid], tDef = getTabDef(tid), st = computePeriodStats(td.monthlyRows, pm.key);
+        var ev = (td.triwulanEval && td.triwulanEval[twIdx]) || {};
+        return [tDef.short + ' (' + pm.short + ')', 'Rata-rata: ' + st.avg + '% (' + st.met + '/' + st.measured + ' tercapai)', ev.hambatan || '-', ev.kesimpulan || '-', ev.caraMengatasi || '-'];
+    }), 'row-impel');
+
+    // 4–10. PPI, KP, MFK, K3, ManRisk, SKM, Audit Internal (Masing-masing tabel terpisah per triwulan TW I s.d. Periode Aktif)
+    [['D', 'ppi', 'Tim Teknis PPI (3 ICRA, INM 1–2 & 5 Laporan Rutin)'],
+     ['E', 'kp', 'Tim Teknis Keselamatan Pasien (7 Std, 7 Lkg, 6 SKP, IKP & Budaya)'],
+     ['F', 'mfk', 'Tim Teknis MFK (HVA Kaiser & 7 Indikator Utama MFK)'],
+     ['G', 'k3', 'Tim Teknis K3 (HRA, MCU/Kebugaran & 11 Indikator K3)'],
+     ['H', 'manrisk', 'Tim Teknis Manajemen Risiko (Profil Risiko, Risiko Reaktif & FMEA)'],
+     ['I', 'skm', 'Tim Teknis SKM & Pengaduan (9 Unsur & SLA Keluhan)'],
+     ['J', 'audit', 'Tim Audit Internal & Tindak Lanjut RTM (Audit SOP INM/IMPP/IMPEL)']
+    ].forEach(function (cfg) {
+        var td = state.tabs[cfg[1]], r0 = (td.monthlyRows || [])[0], tw0 = r0 ? calcMonevTriwulan(r0, 'tahunan') : {}, twKs = ['tw1', 'tw2', 'tw3', 'tw4'];
+        var evs = (td.triwulanEval || createDefaultTriwulanEval(c.tahun)).slice(0, pm.twCount);
+        _buildGroupMonevTableBlocks(blocks, o4, cfg[0], cfg[2], evs.map(function (ev, i) {
+            return [ev.periode, (r0 ? (r0.nama + ': ' + fmtOptVal(tw0[twKs[i]]) + (r0.unit || '') + ' (Tgt ' + fmtOptVal(r0.target) + (r0.unit || '') + ')') : '-'), ev.hambatan || '-', ev.kesimpulan || '-', ev.caraMengatasi || '-'];
+        }), '');
+    });
+
+    // BAB V (DEFAULT PORTRAIT): ANALISIS ILP, REKOMENDASI RTM & PENUTUP (MENYATU TTD)
     var o5 = getSectionOrient(d, 'i5', 'portrait');
     blocks.push({ anchorId: 'ind-i5', orientation: o5, pageBreakBefore: shouldSeparateSection(d, 'i5', true), html: '<div class="ka-sec-header is-bab-style">BAB V<br>ANALISIS ILP, REKOMENDASI RTM &amp; PENUTUP</div>' });
     [['A. Analisis Kinerja Mutu Lintas 5 Klaster ILP', d.analisisIlp], ['B. Evaluasi Capaian Periode ' + pm.short, d.evaluasiPeriode], ['C. Rekomendasi & Tindak Lanjut RTM', d.rekomendasiRtm], ['D. Penutup', d.penutup]].forEach(function (sec) {
@@ -894,44 +787,40 @@ function renderIndukPreview(container) {
         blocks.push({ anchorId: 'anchor-ttd', orientation: o5, html: '<div class="ka-end-sig-wrap">' + buildSignatureGridHtml(pimpTitle, c.kaPuskesmas, c.nipKa, c.pjJabatan, c.pjNama, c.pjNip, d.tanggal) + (o.showTtdDinkes ? buildOptionalDinkesSigHtml() : '') + '</div>' });
     }
 
-    // LAMPIRAN HASIL RTM LENGKAP PER TRIWULAN (DITARIK DARI 12 TAB) + LAMPIRAN LAINNYA
+    // LAMPIRAN HASIL RTM LENGKAP PER TRIWULAN (OTOMATIS DARI 12 TAB SESUAI PERIODE AKTIF) + LAMPIRAN LAINNYA
     if (!Array.isArray(d.rtmRecords) || !d.rtmRecords.length) d.rtmRecords = buildAutoRtmRecordsFromTabs();
-    var rtmShown = (d.showRtmLampiran !== false) ? d.rtmRecords.slice(0, pm.twCount) : [];
-    var custLamps = d.lampirans || [];
-    var totalLamps = rtmShown.length + custLamps.length;
-    var oRtm = getSectionOrient(d, 'rtm_lamp', 'landscape');
-    var lampTocs = [];
+    var activeRtms = (d.showRtmLampiran !== false) ? d.rtmRecords.slice(0, pm.twCount) : [];
+    var custLamps = d.lampirans || [], totalLamps = activeRtms.length + custLamps.length;
+    var rtmOrient = getSectionOrient(d, 'rtm_lamp', 'landscape'), lampTocs = [];
 
-    rtmShown.forEach(function (rec, rIdx) {
+    activeRtms.forEach(function (rec, rIdx) {
         var lb = totalLamps === 1 ? 'LAMPIRAN' : ('LAMPIRAN ' + getRoman(rIdx));
-        var anc = 'ind-rtm-' + rIdx;
+        var anc = rIdx === 0 ? 'ind-rtm-lamp' : ('ind-rtm-' + rIdx);
+        blocks.push({ anchorId: anc, orientation: rtmOrient, pageBreakBefore: true, html: '<div class="book-lamp-header">' + lb + '<br>HASIL ' + escapeHtml(rec.nomor.toUpperCase()) + '</div>' });
         blocks.push({
-            anchorId: rIdx === 0 ? 'ind-rtm-lamp' : anc, orientation: oRtm, pageBreakBefore: true,
-            html: '<div class="book-lamp-header">' + lb + '<br>HASIL ' + escapeHtml(rec.judul || rec.nomor) + '</div>'
+            orientation: rtmOrient,
+            html: '<table class="rtm-box-meta">' +
+                '<tr><td style="width:22%;font-weight:bold;">Judul RTM</td><td colspan="3" style="font-weight:bold;">' + escapeHtml(rec.judul) + '</td></tr>' +
+                '<tr><td style="font-weight:bold;">Waktu / Periode</td><td style="width:28%;">' + escapeHtml(rec.tanggal) + '</td><td style="width:18%;font-weight:bold;">Tempat &amp; Pimpinan</td><td>' + escapeHtml(rec.tempat + ' — ' + rec.pimpinanRapat) + '</td></tr>' +
+                '<tr><td style="font-weight:bold;">Fokus Pembahasan</td><td colspan="3">' + escapeHtml(rec.fokus) + '</td></tr>' +
+            '</table>'
         });
         blocks.push({
-            anchorId: rIdx === 0 ? anc : '', orientation: oRtm,
-            html: '<table class="rtm-box-meta"><tr><td style="width:24%;font-weight:bold;">Rapat / Periode</td><td style="width:26%;">' + escapeHtml(rec.nomor) + '</td><td style="width:20%;font-weight:bold;">Waktu &amp; Tempat</td><td style="width:30%;">' + escapeHtml(rec.tanggal + ' | ' + rec.tempat) + '</td></tr>' +
-                '<tr><td style="font-weight:bold;">Pimpinan Rapat</td><td>' + escapeHtml(rec.pimpinanRapat || c.kaPuskesmas) + '</td><td style="font-weight:bold;">Fokus Pembahasan</td><td>' + escapeHtml(rec.fokus || '-') + '</td></tr></table>'
+            isTable: true, orientation: rtmOrient, tableClass: 'dense-table',
+            tableTitle: 'Tabel Keputusan & Rencana Tindak Lanjut ' + rec.nomor,
+            cols: ['No', 'Tim / Kelompok Mutu', 'Agenda Pembahasan RTM', 'Hasil Pembahasan / Capaian', 'Keputusan & RTL RTM', 'PJ', 'Tindak Lanjut Audit'],
+            rows: (rec.items || []).map(function (it, ii) {
+                var cat = inferIndicatorCategory({ nama: it.tim + ' ' + it.agenda });
+                return { rowClass: categoryRowClass(cat), cells: [{ text: String(ii + 1), className: 'center-cell' }, { text: it.tim || '-', style: 'font-weight:bold;' }, it.agenda || '-', it.hasil || '-', it.rtl || '-', it.pj || '-', { text: it.auditNext || '-', className: 'center-cell' }] };
+            })
         });
-        blocks.push({
-            isTable: true, orientation: oRtm, tableClass: 'dense-table',
-            tableTitle: 'Tabel Hasil Pembahasan, Keputusan & RTL ' + rec.nomor,
-            cols: ['No', 'Tim / Sumber', 'Agenda Pembahasan', 'Hasil & Capaian', 'Keputusan / RTL', 'PJ', 'Tindak Lanjut Audit'],
-            rows: (rec.items || []).length ? rec.items.map(function (it, ii) {
-                return [{ text: String(ii + 1), className: 'center-cell' }, { text: it.tim || '-', style: 'font-weight:bold;' }, it.agenda || '-', it.hasil || '-', it.rtl || '-', it.pj || '-', it.auditNext || '-'];
-            }) : _emptyTableRow(7)
-        });
-        blocks.push({
-            orientation: oRtm,
-            html: '<div class="lamp-outro-note">Notulensi dan keputusan ' + escapeHtml(rec.nomor) + ' ini berlaku sebagai dasar pelaksanaan perbaikan dan/atau bahan audit internal periode berikutnya.</div>'
-        });
-        lampTocs.push({ anc: rIdx === 0 ? 'ind-rtm-lamp' : anc, lbl: lb + ' &nbsp; HASIL ' + escapeHtml(rec.nomor.toUpperCase()) });
+        blocks.push({ orientation: rtmOrient, html: '<div class="lamp-outro-note">Keputusan ' + escapeHtml(rec.nomor) + ' ini disahkan oleh Pimpinan dan Ketua Tim Mutu untuk dilaksanakan oleh seluruh 12 Tim Mutu serta diverifikasi tindak lanjutnya pada siklus Audit Internal &amp; RTM berikutnya.</div>' });
+        lampTocs.push({ anc: anc, lbl: lb + ' &nbsp; HASIL ' + escapeHtml(rec.nomor.toUpperCase()) });
     });
 
-    appendLampiransToBlocks(blocks, d, custLamps, 'ilamp', rtmShown.length, totalLamps);
+    appendLampiransToBlocks(blocks, d, custLamps, 'ilamp', activeRtms.length, totalLamps);
     custLamps.forEach(function (lp, i) {
-        var lb = totalLamps === 1 ? 'LAMPIRAN' : ('LAMPIRAN ' + getRoman(rtmShown.length + i));
+        var lb = totalLamps === 1 ? 'LAMPIRAN' : ('LAMPIRAN ' + getRoman(activeRtms.length + i));
         lampTocs.push({ anc: 'ilamp-' + i, lbl: lb + (lp.judul ? ' &nbsp; ' + escapeHtml(lp.judul.toUpperCase()) : '') });
     });
 
@@ -947,7 +836,7 @@ function renderIndukPreview(container) {
             { rowClass: 'toc-row-bab', titleHtml: 'BAB I &nbsp; STATUS &amp; RINGKASAN CAPAIAN 12 TIM MUTU', pageText: String(am['ind-i1'] || 1) },
             { rowClass: 'toc-row-bab', titleHtml: 'BAB II &nbsp; REKAPITULASI KUMULATIF 6 INM NASIONAL', pageText: String(am['ind-i2'] || 1) },
             { rowClass: 'toc-row-bab', titleHtml: 'BAB III &nbsp; PENETAPAN &amp; MONITORING IMPP (KESEPAKATAN TIM)', pageText: String(am['ind-i3'] || 1) },
-            { rowClass: 'toc-row-bab', titleHtml: 'BAB IV &nbsp; MONITORING &amp; EVALUASI PER KELOMPOK MUTU', pageText: String(am['ind-i4'] || 1) },
+            { rowClass: 'toc-row-bab', titleHtml: 'BAB IV &nbsp; MONITORING &amp; EVALUASI TERPISAH PER KELOMPOK MUTU', pageText: String(am['ind-i4'] || 1) },
             { rowClass: 'toc-row-bab', titleHtml: 'BAB V &nbsp; ANALISIS ILP, REKOMENDASI RTM &amp; PENUTUP', pageText: String(am['ind-i5'] || 1) }
         );
         lampTocs.forEach(function (lt) { toc.push({ rowClass: 'toc-row-bab', titleHtml: lt.lbl, pageText: String(am[lt.anc] || 1) }); });
@@ -957,7 +846,7 @@ function renderIndukPreview(container) {
 }
 
 // ==========================================================================
-// 7. ZOOM FIT-LEBAR, AUTO-FOCUS HIGHLIGHT & DISPATCHER PRATINJAU UTAMA
+// 6. ZOOM FIT-LEBAR, AUTO-FOCUS HIGHLIGHT & DISPATCHER PRATINJAU UTAMA
 // ==========================================================================
 
 function wrapPagesForZoom(container) {
@@ -1018,8 +907,7 @@ function updatePreview(focusAnchorId) {
 
     var targetAnchor = (typeof focusAnchorId === 'string' && focusAnchorId) ? focusAnchorId : '';
     if (!targetAnchor || !focusPreviewAnchor(targetAnchor, false)) {
-        container.scrollTop = prevTop;
-        container.scrollLeft = prevLeft;
+        container.scrollTop = prevTop; container.scrollLeft = prevLeft;
     }
 
     var landCount = container.querySelectorAll('.doc-page.is-landscape').length;
