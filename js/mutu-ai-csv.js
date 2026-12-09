@@ -1,11 +1,11 @@
 // ==========================================================================
-// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.1 by Anwar Hidayat
+// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.2 by Anwar Hidayat
 // FILE 7/8 JS: js/mutu-ai-csv.js
-// Fitur v4.1:
-// - Paket Konteks Lintas-Tab Cerdas untuk AI Gemini (membaca 12 Tim, 6 INM,
-//   IMPP, Audit SOP & data tab aktif sendiri agar 100% koheren antar bab)
-// - Tugas AI baru: rtm_induk_ai (RTM I Awal Tahun & RTM TW II–IV)
-// - Migrasi mulus saat Upload CSV dari v3.0 / v4.0 (termasuk KP & SKM)
+// Pembaruan v4.2:
+// - Retry Otomatis Anti-503/429 di Klien (hingga 3x percobaan + jeda adaptif)
+// - Tugas AI baru: lampiran_sync (AI menyesuaikan tiap Lampiran dengan Bab II–IV)
+// - Narasi AI Ringkasan & Induk tersimpan per Periode (TW I–Tahunan)
+// - Auto-Sync Berjenjang setelah AI Generate & setelah Upload CSV Smart-Merge
 // ==========================================================================
 
 var MAX_AI_FILE_BYTES = 4 * 1024 * 1024;
@@ -30,6 +30,8 @@ function formatFileSizeID(bytes) {
     if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2).replace('.', ',') + ' MB';
     return Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
+
+function _sleepMs(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
 // ==========================================================================
 // 1. PEMBACA FILE AI (.XLSX SHEETJS + NATIVE FALLBACK, PDF, GAMBAR, CSV, TXT)
@@ -176,26 +178,58 @@ function resetAiFileInput(inputId, infoId) {
     if ($(infoId)) { $(infoId).textContent = ''; $(infoId).className = 'file-info-text'; }
 }
 
+// KLIEN CLOUDFLARE WORKER DENGAN RETRY OTOMATIS ANTI-503/429
 async function callMutuAiWorker(task, payload, fileInputId, loadingMsg) {
     showAiToast(loadingMsg || 'AI Gemini sedang menganalisis data lintas-tab...', 'loading');
+    var files = [];
     try {
-        var files = [], inp = fileInputId ? $(fileInputId) : null;
+        var inp = fileInputId ? $(fileInputId) : null;
         if (inp && inp.files && inp.files.length) files = await Promise.all(Array.from(inp.files).slice(0, 3).map(readSingleFileForAi));
-        var resp = await fetch(AI_INTERNAL_CONFIG.url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-App-Token': AI_INTERNAL_CONFIG.token },
-            body: JSON.stringify({ task: task, payload: payload, files: files })
-        });
-        var rawText = await resp.text(), json = {};
-        try { json = JSON.parse(rawText); } catch (e) { throw new Error('Respons server tidak valid (HTTP ' + resp.status + ')'); }
-        if (!resp.ok || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
-        showAiToast('AI Gemini (' + (json.model || '3.5-flash-lite') + ') selesai memproses!', 'success', 2600);
-        return json.data;
-    } catch (err) {
-        showAiToast('Gagal AI: ' + err.message, 'error', 4800);
-        alert('Gagal memproses AI Gemini:\n' + err.message);
+    } catch (fErr) {
+        showAiToast('Gagal membaca file: ' + fErr.message, 'error', 4200);
+        alert('Gagal membaca file lampiran:\n' + fErr.message);
         return null;
     }
+
+    var bodyStr = JSON.stringify({ task: task, payload: payload, files: files });
+    var maxRetries = 3, lastErr = 'Gangguan koneksi server AI';
+
+    for (var attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+            if (attempt > 1) {
+                showAiToast('Server Gemini sedang padat (503), mencoba ulang otomatis (' + attempt + '/' + maxRetries + ')...', 'loading');
+                await _sleepMs(1200 * (attempt - 1));
+            }
+            var resp = await fetch(AI_INTERNAL_CONFIG.url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-App-Token': AI_INTERNAL_CONFIG.token },
+                body: bodyStr
+            });
+            var rawText = await resp.text(), json = {};
+            try { json = JSON.parse(rawText); } catch (e) { json = {}; }
+
+            if (resp.ok && json.ok) {
+                var modelTag = (json.model || 'gemini') + (json.fallbackUsed ? ' [fallback]' : '');
+                showAiToast('AI Gemini (' + modelTag + ') selesai memproses!', 'success', 2800);
+                return json.data;
+            }
+
+            lastErr = (json && json.error) || ('HTTP ' + resp.status);
+            if ((resp.status === 503 || resp.status === 429 || resp.status === 502 || resp.status === 504) && attempt < maxRetries) {
+                continue;
+            }
+            throw new Error(lastErr);
+        } catch (err) {
+            lastErr = err.message || lastErr;
+            if (attempt < maxRetries && /503|429|502|504|network|failed to fetch|sibuk|padat/i.test(lastErr)) {
+                continue;
+            }
+            showAiToast('Gagal AI: ' + lastErr, 'error', 4800);
+            alert('Gagal memproses AI Gemini:\n' + lastErr);
+            return null;
+        }
+    }
+    return null;
 }
 
 function _schemaColDesc(secKey) {
@@ -205,15 +239,15 @@ function _schemaColDesc(secKey) {
     }).join(', ');
 }
 
-// SNAPSHOT LINTAS-TAB RINGKAS AGAR AI MEMAHAMI KONTEKS PUSKESMAS SECARA MENYELURUH
 function buildCrossTabSnapshot(periodKey) {
     var pm = getPeriodMeta(periodKey || currentPeriod);
     var imppWin = (state.induk.imppSel || []).find(function (x) { return x.sepakat; }) || (state.induk.imppSel || [])[0];
     return {
         periodeAktif: pm.label,
         periodeShort: pm.short,
+        periodeSebelumnya: pm.prevLabel || 'Awal Tahun',
         kumulatif6Inm: collectCumulativeInmRows(pm.key).map(function (x) {
-            return { kode: x.code, tim: x.tim, nama: x.nama, target: x.target, capaianPeriode: x.activeVal, status: x.status };
+            return { kode: x.code, tim: x.tim, nama: x.nama, target: x.target, tw1: x.tw1, tw2: x.tw2, tw3: x.tw3, tw4: x.tw4, capaianPeriode: x.activeVal, status: x.status };
         }),
         imppTerpilih: imppWin ? { kandidat: imppWin.kandidat, klaster: imppWin.klaster, sop: imppWin.sop, skor: imppWin.skor } : null,
         imppCapaian: (state.induk.imppMonthly || []).map(function (r) { var tw = calcMonevTriwulan(r, pm.key); return { nama: r.nama, target: r.target, tw1: tw.tw1, tw2: tw.tw2, tw3: tw.tw3, tw4: tw.tw4 }; }),
@@ -222,7 +256,7 @@ function buildCrossTabSnapshot(periodKey) {
             var ev = (td.triwulanEval && td.triwulanEval[pm.twCount - 1]) || {};
             return {
                 tabId: x.id, tim: x.short, pj: td.pj,
-                indikator: (td.monthlyRows || []).map(function (r) { var tw = calcMonevTriwulan(r, pm.key); return { cat: inferIndicatorCategory(r, x.id), nama: r.nama, target: r.target, capaian: tw.activeVal }; }),
+                indikator: (td.monthlyRows || []).map(function (r) { var tw = calcMonevTriwulan(r, pm.key); return { cat: inferIndicatorCategory(r, x.id), nama: r.nama, target: r.target, tw1: tw.tw1, tw2: tw.tw2, tw3: tw.tw3, tw4: tw.tw4, capaian: tw.activeVal }; }),
                 rataPeriode: st.avg, tercapai: st.met + '/' + st.measured,
                 hambatanPeriode: ev.hambatan || '', rtlPeriode: ev.caraMengatasi || ''
             };
@@ -234,7 +268,7 @@ function buildCrossTabSnapshot(periodKey) {
 }
 
 // ==========================================================================
-// 2. DISPATCHER AI v4.1 (CERDAS LINTAS-TAB & SINKRON ANTAR BAB)
+// 2. DISPATCHER AI v4.2 (BERKESINAMBUNGAN ANTAR-BAB, ANTAR-TW & LAMPIRAN)
 // ==========================================================================
 
 async function runAiStageTask(task, boxId) {
@@ -245,32 +279,63 @@ async function runAiStageTask(task, boxId) {
     var baseCtx = {
         instansi: c.puskesmas + ' (' + c.pemda + ')',
         tahun: c.tahun, tahunData: c.tahunData,
-        periodeAktif: pm.label, periodeShort: pm.short, periodeKode: pm.key,
+        periodeAktif: pm.label, periodeShort: pm.short, periodeKode: pm.key, periodeSebelumnya: pm.prevLabel,
         tabId: currentTabId, tabNama: t.nama, regulasi: t.reg,
         pj: (d && d.pj) || t.pj, catatanUser: narasi
     };
 
-    // 1. RINGKASAN EKSEKUTIF (TAB 1–13)
-    if (task === 'ringkasan') {
-        var ex = buildAutoExecSummaryData(currentTabId, pm.key);
-        var rExec = await callMutuAiWorker('ringkasan', Object.assign(baseCtx, { metrikOtomatis: ex.rows, narasiSaatIni: ex.autoText, lintasTab: currentTabId === 'induk' ? buildCrossTabSnapshot(pm.key) : undefined }), null, 'AI menyusun Ringkasan Eksekutif ' + t.short + ' (' + pm.short + ')...');
-        if (rExec && rExec.ringkasanNarasi) {
-            getActiveDocObj().ringkasanNarasi = rExec.ringkasanNarasi;
-            renderActiveTabEditor(); triggerPreviewRefresh('anchor-ringkasan');
+    // 0. AI SESUAIKAN LAMPIRAN DENGAN BAB II–IV & PERIODE AKTIF (TAB 1–13)
+    if (task.indexOf('lampiran_sync:') === 0) {
+        var lampIdx = parseInt(task.split(':')[1], 10);
+        var docObj = getActiveDocObj(), lp = docObj && docObj.lampirans && docObj.lampirans[lampIdx];
+        if (!lp) return;
+        var lampCtx = Object.assign(baseCtx, {
+            lampiranSaatIni: lp,
+            profilIndikator: currentTabId === 'induk' ? state.induk.imppProfil : (d && d.profilIndikator),
+            instrumenBab2: currentTabId === 'induk' ? { imppSel: state.induk.imppSel } : (d && d.specs),
+            capaianBulanan: currentTabId === 'induk' ? state.induk.imppMonthly : (d && d.monthlyRows),
+            evaluasiBab4: currentTabId === 'induk' ? getIndukNarrForPeriod(pm.key) : (d && { triwulanEval: (d.triwulanEval || []).slice(0, pm.twCount), rtl: d.pdsaRows }),
+            snapshotPuskesmas: (currentTabId === 'induk' || currentTabId === 'audit') ? buildCrossTabSnapshot(pm.key) : undefined
+        });
+        var rLp = await callMutuAiWorker('lampiran_sync', lampCtx, null, 'AI menyelaraskan Lampiran ' + (lampIdx + 1) + ' dengan Bab II–IV (' + pm.short + ')...');
+        if (!rLp) return;
+        if (rLp.judul) lp.judul = rLp.judul;
+        if (rLp.intro !== undefined) lp.intro = rLp.intro;
+        if (rLp.outro !== undefined) lp.outro = rLp.outro;
+        if (Array.isArray(rLp.tables) && rLp.tables.length) {
+            lp.tables = rLp.tables.map(function (tb) {
+                return { judul: tb.judul || '', cols: Array.isArray(tb.cols) ? tb.cols : ['No', 'Uraian', 'Hasil', 'Ket'], rows: Array.isArray(tb.rows) ? tb.rows : [] };
+            });
         }
+        renderActiveTabEditor();
+        triggerPreviewRefresh((currentTabId === 'induk' ? 'ilamp-' : 'lamp-') + lampIdx);
         return;
     }
 
-    // 2. KONSOLIDASI LAPORAN INDUK (TAB 13 — MEMBACA PENUH 12 TAB)
+    // 1. RINGKASAN EKSEKUTIF SPESIFIK PERIODE (TAB 1–13)
+    if (task === 'ringkasan') {
+        var ex = buildAutoExecSummaryData(currentTabId, pm.key);
+        var prevStats = pm.twCount > 1 ? buildAutoExecSummaryData(currentTabId, ['tw1', 'tw2', 'tw3'][pm.twCount - 2]).rows : [];
+        var rExec = await callMutuAiWorker('ringkasan', Object.assign(baseCtx, { metrikOtomatis: ex.rows, dataPeriodeSebelumnya: prevStats, narasiSaatIni: ex.autoText, lintasTab: currentTabId === 'induk' ? buildCrossTabSnapshot(pm.key) : undefined }), null, 'AI menyusun Ringkasan Eksekutif ' + t.short + ' (' + pm.short + ')...');
+        if (rExec && rExec.ringkasanNarasi) setPeriodRingkasan(rExec.ringkasanNarasi, true);
+        return;
+    }
+
+    // 2. KONSOLIDASI LAPORAN INDUK SPESIFIK PERIODE (TAB 13)
     if (task === 'induk_consolidate') {
         var rInd = await callMutuAiWorker('induk_consolidate', Object.assign(baseCtx, { snapshotPuskesmas: buildCrossTabSnapshot(pm.key) }), fileId, 'AI mengonsolidasikan 12 Tim, 6 INM, IMPP & RTM (' + pm.short + ')...');
         if (!rInd) return;
-        ['ringkasanNarasi', 'analisisIlp', 'evaluasiPeriode', 'rekomendasiRtm', 'penutup'].forEach(function (k) { if (rInd[k]) state.induk[k] = rInd[k]; });
+        var pNarr = getIndukNarrForPeriod(pm.key);
+        if (rInd.ringkasanNarasi) setPeriodRingkasan(rInd.ringkasanNarasi, false);
+        if (rInd.analisisIlp) pNarr.analisisIlp = rInd.analisisIlp;
+        if (rInd.evaluasiPeriode) pNarr.evaluasiPeriode = rInd.evaluasiPeriode;
+        if (rInd.rekomendasiRtm) pNarr.rekomendasiRtm = rInd.rekomendasiRtm;
+        if (rInd.penutup) state.induk.penutup = rInd.penutup;
         renderActiveTabEditor(); triggerPreviewRefresh('anchor-ringkasan');
         return;
     }
 
-    // 3. GENERATE / PERTAJAM LAMPIRAN HASIL RTM I–IV OTOMATIS DARI 12 TAB
+    // 3. HASIL RTM I–IV OTOMATIS DARI 12 TAB
     if (task === 'rtm_induk_ai') {
         var rRtm = await callMutuAiWorker('rtm_induk_ai', Object.assign(baseCtx, {
             snapshotPuskesmas: buildCrossTabSnapshot(pm.key),
@@ -308,11 +373,9 @@ async function runAiStageTask(task, boxId) {
 
     if (!d) return;
 
-    // 5. BAB I PENDAHULUAN (MEMBACA PROFIL & DATA TAB AKTIF)
+    // 5. BAB I PENDAHULUAN
     if (task === 'bab1') {
-        var r1 = await callMutuAiWorker('pendahuluan_bab1', Object.assign(baseCtx, {
-            judulDokumen: d.judul, profilIndikator: d.profilIndikator, mandatoriTim: Object.keys(d.specs || {})
-        }), fileId, 'AI menyusun BAB I Pendahuluan ' + t.short + '...');
+        var r1 = await callMutuAiWorker('pendahuluan_bab1', Object.assign(baseCtx, { judulDokumen: d.judul, profilIndikator: d.profilIndikator, mandatoriTim: Object.keys(d.specs || {}) }), fileId, 'AI menyusun BAB I Pendahuluan ' + t.short + '...');
         if (!r1) return;
         ['latarBelakang', 'tujuan', 'dasarHukum'].forEach(function (k) { if (r1[k]) d.pendahuluan[k] = r1[k]; });
         renderActiveTabEditor(); triggerPreviewRefresh('bab1');
@@ -325,52 +388,48 @@ async function runAiStageTask(task, boxId) {
             judulTabel: SPEC_SCHEMAS.profil_mutu.title, spesifikasiKolom: _schemaColDesc('profil_mutu'),
             inmMelekat: d.specs.inm_tim || [], imppPuskesmas: (state.induk.imppSel || []).find(function (x) { return x.sepakat; }),
             dataSaatIni: (d.profilIndikator || []).slice(0, 4),
-            instruksiKhusus: 'Susun 2-3 Profil Indikator Mutu yang tepat (setel kat="INM" untuk INM melekat, "IMPP" untuk IMPP, "IMPEL" untuk indikator klaster ILP, "TEKNIS" untuk indikator teknis).'
+            instruksiKhusus: 'Susun 2-3 Profil Indikator Mutu yang tepat (kat="INM"|"IMPP"|"IMPEL"|"TEKNIS") mencakup indikator wajib & mandatori tim ini.'
         }), null, 'AI menyusun Profil Indikator Mutu ' + t.short + '...');
         if (rPrf && Array.isArray(rPrf.items) && rPrf.items.length) {
             d.profilIndikator = rPrf.items.map(function (it) { it.id = nextUid('pm'); return it; });
+            syncBab2ToMonthly(currentTabId);
             renderActiveTabEditor(); triggerPreviewRefresh('profil-mutu');
         }
         return;
     }
 
-    // 7. INSTRUMEN MANDATORI / PROFIL BAB II (TERMASUK AUDIT LINTAS 12 TAB: INM, IMPP & IMPEL)
+    // 7. INSTRUMEN MANDATORI / PROFIL BAB II (TERMASUK AUDIT LINTAS 12 TAB)
     if (task.indexOf('spec:') === 0) {
         var secKey = task.slice(5), sc = SPEC_SCHEMAS[secKey]; if (!sc) return;
-        var extraCtx = { judulTabel: sc.title, spesifikasiKolom: _schemaColDesc(secKey), profilIndikator: d.profilIndikator, dataSaatIni: (d.specs[secKey] || []).slice(0, 5) };
+        var extraCtx = { judulTabel: sc.title, spesifikasiKolom: _schemaColDesc(secKey), profilIndikator: d.profilIndikator, capaianBulanan: d.monthlyRows, dataSaatIni: (d.specs[secKey] || []).slice(0, 5) };
         if (currentTabId === 'audit') {
             extraCtx.snapshotPuskesmas = buildCrossTabSnapshot(pm.key);
-            if (secKey === 'aud_rnc') {
-                extraCtx.objekWajibDanPrioritas = buildAutoAuditPlanFromTabs();
-                extraCtx.instruksiKhusus = 'Susun Rencana Audit SOP mencakup Wajib (6 INM, IMPP, PPI) DAN Prioritas (IMPEL 5 Klaster ILP & program teknis) sesuai data aktual di snapshotPuskesmas.';
-            } else if (secKey === 'aud_til') {
-                extraCtx.rencanaAuditSop = d.specs.aud_rnc || [];
-                extraCtx.instruksiKhusus = 'Pecah Judul SOP dari rencanaAuditSop (mencakup INM, IMPP & IMPEL) menjadi langkah kritis prosedural yang dapat diobservasi langsung di lapangan beserta tingkat kepatuhan.';
-            } else if (secKey === 'aud_tem') {
-                extraCtx.daftarTilik = d.specs.aud_til || [];
-            } else if (secKey === 'aud_rtm') {
-                extraCtx.temuanAudit = d.specs.aud_tem || [];
-            }
+            if (secKey === 'aud_rnc') { extraCtx.objekWajibDanPrioritas = buildAutoAuditPlanFromTabs(pm.key); extraCtx.instruksiKhusus = 'Susun Rencana Audit SOP mencakup Wajib (6 INM, IMPP, PPI) DAN Prioritas (IMPEL 5 Klaster & teknis) sesuai data aktual di snapshotPuskesmas.'; }
+            else if (secKey === 'aud_til') { extraCtx.rencanaAuditSop = d.specs.aud_rnc || []; extraCtx.instruksiKhusus = 'Pecah Judul SOP dari rencanaAuditSop (mencakup INM, IMPP & IMPEL) menjadi kriteria langkah kritis yang dapat diobservasi di lapangan.'; }
+            else if (secKey === 'aud_tem') extraCtx.daftarTilik = d.specs.aud_til || [];
+            else if (secKey === 'aud_rtm') extraCtx.temuanAudit = d.specs.aud_tem || [];
         }
         if (currentTabId === 'kp' || currentTabId === 'skm') {
-            extraCtx.instruksiKhusus = 'Tabel ini berada di BAB II sehingga isinya WAJIB berupa PROFIL & TARGET STANDAR (bukan laporan hasil/capaian aktual, karena capaian aktual berada di BAB III).';
+            extraCtx.instruksiKhusus = 'Tabel ini di BAB II sehingga isinya WAJIB berupa PROFIL & TARGET STANDAR (capaian aktual berada di BAB III).';
         }
         var rSp = await callMutuAiWorker('spec_rows', Object.assign(baseCtx, extraCtx), fileId, 'AI menyusun ' + sc.title + '...');
         if (rSp && Array.isArray(rSp.items) && rSp.items.length) {
             d.specs[secKey] = rSp.items.map(function (it) { it.id = nextUid('sp'); return it; });
             applySpecSchemaCalc(secKey, d.specs[secKey]);
+            syncRutinFromBab2AndMonthly(currentTabId);
+            syncLampiranFromBab1to4(currentTabId);
             renderActiveTabEditor(); triggerPreviewRefresh('sec-' + secKey);
         }
         return;
     }
 
-    // 8. CAPAIAN & LAPORAN RUTIN AKTUAL BAB III (MEMBACA PROFIL BAB II + CAPAIAN BULANAN)
+    // 8. CAPAIAN & LAPORAN RUTIN AKTUAL BAB III
     if (task.indexOf('rutin:') === 0) {
         var rKey = task.slice(6), rSc = SPEC_SCHEMAS[rKey]; if (!rSc) return;
         var rRt = await callMutuAiWorker('spec_rows', Object.assign(baseCtx, {
             judulTabel: rSc.title, spesifikasiKolom: _schemaColDesc(rKey),
-            profilDanTargetBab2: d.specs, capaianBulanan: d.monthlyRows, dataSaatIni: (d.rutin[rKey] || []).slice(0, 5),
-            instruksiKhusus: 'Tabel ini berada di BAB III sehingga isinya WAJIB berupa CAPAIAN / KEGIATAN AKTUAL yang selaras 100% dengan profilDanTargetBab2 dan capaianBulanan.'
+            profilIndikator: d.profilIndikator, profilDanTargetBab2: d.specs, capaianBulanan: d.monthlyRows, dataSaatIni: (d.rutin[rKey] || []).slice(0, 5),
+            instruksiKhusus: 'Tabel ini di BAB III sehingga WAJIB berupa CAPAIAN / KEGIATAN AKTUAL yang selaras 100% dengan profilDanTargetBab2 dan capaianBulanan.'
         }), fileId, 'AI menyusun ' + rSc.title + '...');
         if (rRt && Array.isArray(rRt.items) && rRt.items.length) {
             d.rutin[rKey] = rRt.items.map(function (it) { it.id = nextUid('rt'); return it; });
@@ -380,48 +439,34 @@ async function runAiStageTask(task, boxId) {
         return;
     }
 
-    // 9. CAPAIAN BULANAN (LANGKAH 2 — SUPPORT UPLOAD EXCEL/CSV/PDF)
+    // 9. CAPAIAN BULANAN (SELARAS BAB II -> OTOMATIS SINKRON RUTIN & EVALUASI)
     if (task === 'monitoring_bulanan') {
         var rMn = await callMutuAiWorker('monitoring_bulanan', Object.assign(baseCtx, {
-            profilIndikator: d.profilIndikator, monthlyRowsSaatIni: d.monthlyRows
-        }), fileId, 'AI mengekstrak Capaian Bulanan ' + t.short + '...');
+            profilIndikator: d.profilIndikator, instrumenBab2: d.specs, monthlyRowsSaatIni: d.monthlyRows
+        }), fileId, 'AI menyusun Capaian Bulanan ' + t.short + ' sesuai Bab II...');
         if (rMn && Array.isArray(rMn.monthlyRows) && rMn.monthlyRows.length) {
             d.monthlyRows = rMn.monthlyRows.map(function (r, idx) {
                 var prev = d.monthlyRows[idx];
-                return {
-                    id: nextUid('mv'),
-                    cat: r.cat || (prev && prev.cat) || inferIndicatorCategory(r, currentTabId),
-                    inmCode: (prev && prev.inmCode) || r.inmCode || '',
-                    nama: r.nama || '',
-                    target: parseFloat(r.target) || 100,
-                    unit: r.unit !== undefined ? r.unit : '%',
-                    months: Array.isArray(r.months) && r.months.length === 12 ? r.months : new Array(12).fill('')
-                };
+                return { id: nextUid('mv'), cat: r.cat || (prev && prev.cat) || inferIndicatorCategory(r, currentTabId), inmCode: (prev && prev.inmCode) || r.inmCode || '', nama: r.nama || '', target: parseFloat(r.target) || 100, unit: r.unit !== undefined ? r.unit : '%', months: Array.isArray(r.months) && r.months.length === 12 ? r.months : new Array(12).fill('') };
             });
+            syncRutinFromBab2AndMonthly(currentTabId);
             renderActiveTabEditor(); triggerPreviewRefresh('monev-monthly');
         }
         return;
     }
 
-    // 10. EVALUASI MONITORING, HAMBATAN, KESIMPULAN, RTL & REKOMENDASI SOP (LANGKAH 3)
+    // 10. EVALUASI BERJENJANG TW I–IV, HAMBATAN, KESIMPULAN, RTL & REKOMENDASI SOP
     if (task === 'analisis_pdsa') {
         var rPd = await callMutuAiWorker('analisis_pdsa', Object.assign(baseCtx, {
-            profilIndikator: d.profilIndikator,
-            capaianBulanan: d.monthlyRows,
-            laporanRutinAktual: d.rutin,
-            instrumenBab2: d.specs
-        }), fileId, 'AI menyusun Evaluasi ' + pm.short + ', Hambatan, Kesimpulan & RTL...');
+            profilIndikator: d.profilIndikator, instrumenBab2: d.specs, capaianBulanan: d.monthlyRows,
+            laporanRutinAktual: d.rutin, evaluasiSebelumnya: (d.triwulanEval || []).slice(0, Math.max(0, pm.twCount - 1))
+        }), fileId, 'AI menyusun Evaluasi Berjenjang ' + pm.short + ', Hambatan, Kesimpulan & RTL...');
         if (!rPd) return;
         if (Array.isArray(rPd.triwulanEval) && rPd.triwulanEval.length) {
             var baseTw = createDefaultTriwulanEval(c.tahun);
             d.triwulanEval = baseTw.map(function (def, i) {
                 var src = rPd.triwulanEval[i] || {};
-                return {
-                    tw: def.tw, periode: src.periode || def.periode,
-                    tepatWaktu: src.tepatWaktu !== false, tepatMetode: src.tepatMetode !== false,
-                    tepatSasaran: src.tepatSasaran !== false, tepatTempat: src.tepatTempat !== false,
-                    kesimpulan: src.kesimpulan || '', hambatan: src.hambatan || '', caraMengatasi: src.caraMengatasi || ''
-                };
+                return { tw: def.tw, periode: src.periode || def.periode, tepatWaktu: src.tepatWaktu !== false, tepatMetode: src.tepatMetode !== false, tepatSasaran: src.tepatSasaran !== false, tepatTempat: src.tepatTempat !== false, kesimpulan: src.kesimpulan || '', hambatan: src.hambatan || '', caraMengatasi: src.caraMengatasi || '' };
             });
         }
         if (Array.isArray(rPd.pdsaRows) && rPd.pdsaRows.length) {
@@ -430,6 +475,7 @@ async function runAiStageTask(task, boxId) {
             });
         }
         if (rPd.rekomendasiSop) d.rekomendasiSop = rPd.rekomendasiSop;
+        syncLampiranFromBab1to4(currentTabId);
         renderActiveTabEditor(); triggerPreviewRefresh('bab4');
     }
 }
@@ -438,10 +484,7 @@ async function runAiStageTask(task, boxId) {
 // 3. SIMPAN 3 JENIS CSV (PER TAB / INDUK SAJA / KESELURUHAN) & SMART-MERGE
 // ==========================================================================
 
-function csvEscape(val) {
-    var s = String(val === undefined || val === null ? '' : val);
-    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
+function csvEscape(val) { var s = String(val === undefined || val === null ? '' : val); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function csvRow(cols) { return cols.map(csvEscape).join(','); }
 
 function parseCSV(text) {
@@ -466,45 +509,30 @@ function parseCSV(text) {
     return rows;
 }
 
-function sanitizeFilename(name) {
-    return String(name || 'GeneratorMutu').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_').trim().slice(0, 110);
-}
+function sanitizeFilename(name) { return String(name || 'GeneratorMutu').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_').trim().slice(0, 110); }
 
 function saveToCSV(scope) {
     var mode = 'ALL', target = 'all';
-    if (scope === 'tab') {
-        if (currentTabId === 'induk') { mode = 'INDUK_ONLY'; target = 'induk'; }
-        else { mode = 'TAB'; target = currentTabId; }
-    } else if (scope === 'induk_only') {
-        mode = 'INDUK_ONLY'; target = 'induk';
-    }
+    if (scope === 'tab') { if (currentTabId === 'induk') { mode = 'INDUK_ONLY'; target = 'induk'; } else { mode = 'TAB'; target = currentTabId; } }
+    else if (scope === 'induk_only') { mode = 'INDUK_ONLY'; target = 'induk'; }
 
     var lines = [
         csvRow(['TYPE', 'TAB_ID', 'KEY', 'VALUE']),
-        csvRow(['APP', 'GENERATOR_MUTU_V41', mode, target]),
+        csvRow(['APP', 'GENERATOR_MUTU_V42', mode, target]),
         csvRow(['UI', '', 'period', currentPeriod]),
         csvRow(['UI', '', 'paperSize', currentPaperSize]),
         csvRow(['UI', '', 'fontFamily', currentFontFamily]),
         csvRow(['UI', '', 'fontSize', String(currentFontSize)]),
         csvRow(['UI', '', 'lineSpacing', currentLineSpacing])
     ];
-
     Object.keys(state.cfg).forEach(function (k) { lines.push(csvRow(['CFG', '', k, state.cfg[k]])); });
-
-    if (mode === 'INDUK_ONLY' || mode === 'ALL') {
-        Object.keys(state.induk).forEach(function (k) { lines.push(csvRow(['INDUK', 'induk', k, JSON.stringify(state.induk[k])])); });
-    }
-    if (mode === 'ALL') {
-        Object.keys(state.tabs).forEach(function (tid) {
-            Object.keys(state.tabs[tid]).forEach(function (k) { lines.push(csvRow(['TAB', tid, k, JSON.stringify(state.tabs[tid][k])])); });
-        });
-    } else if (mode === 'TAB' && state.tabs[target]) {
-        Object.keys(state.tabs[target]).forEach(function (k) { lines.push(csvRow(['TAB', target, k, JSON.stringify(state.tabs[target][k])])); });
-    }
+    if (mode === 'INDUK_ONLY' || mode === 'ALL') Object.keys(state.induk).forEach(function (k) { lines.push(csvRow(['INDUK', 'induk', k, JSON.stringify(state.induk[k])])); });
+    if (mode === 'ALL') Object.keys(state.tabs).forEach(function (tid) { Object.keys(state.tabs[tid]).forEach(function (k) { lines.push(csvRow(['TAB', tid, k, JSON.stringify(state.tabs[tid][k])])); }); });
+    else if (mode === 'TAB' && state.tabs[target]) Object.keys(state.tabs[target]).forEach(function (k) { lines.push(csvRow(['TAB', target, k, JSON.stringify(state.tabs[target][k])])); });
 
     var pusk = (state.cfg.puskesmas || 'Puskesmas').replace(/\s+/g, '_');
     var label = mode === 'ALL' ? 'Keseluruhan_13Tab' : (mode === 'INDUK_ONLY' ? 'Induk_Saja' : 'Tab_' + target.toUpperCase());
-    var fname = sanitizeFilename('GeneratorMutuV41_' + label + '_' + currentPeriod.toUpperCase() + '_' + (state.cfg.tahun || '2027') + '_' + pusk) + '.csv';
+    var fname = sanitizeFilename('GeneratorMutuV42_' + label + '_' + currentPeriod.toUpperCase() + '_' + (state.cfg.tahun || '2027') + '_' + pusk) + '.csv';
 
     var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -537,9 +565,15 @@ function uploadFromCSV(event) {
                 } else if (tp === 'INDUK' && c[2] && mode !== 'TAB') {
                     try {
                         var vInd = JSON.parse(c[3]);
-                        if (c[2] === 'evaluasiTahunan') state.induk.evaluasiPeriode = vInd;
-                        else if (c[2] === 'rekomendasiRtl') state.induk.rekomendasiRtm = vInd;
-                        else if (state.induk.hasOwnProperty(c[2])) state.induk[c[2]] = vInd;
+                        if (c[2] === 'analisisIlp' || c[2] === 'evaluasiPeriode' || c[2] === 'rekomendasiRtm') {
+                            getIndukNarrForPeriod(currentPeriod)[c[2]] = vInd;
+                        } else if (c[2] === 'evaluasiTahunan') {
+                            getIndukNarrForPeriod('tahunan').evaluasiPeriode = vInd;
+                        } else if (c[2] === 'rekomendasiRtl') {
+                            getIndukNarrForPeriod('tahunan').rekomendasiRtm = vInd;
+                        } else if (state.induk.hasOwnProperty(c[2])) {
+                            state.induk[c[2]] = vInd;
+                        }
                         importedCount++;
                     } catch (ex1) {}
                 } else if (tp === 'TAB' && c[1] && state.tabs[c[1]] && c[2] && mode !== 'INDUK_ONLY') {
@@ -549,7 +583,6 @@ function uploadFromCSV(event) {
                             if (Array.isArray(vTab.monthlyRows)) td.monthlyRows = vTab.monthlyRows;
                             if (Array.isArray(vTab.triwulanEval) && vTab.triwulanEval.length) td.triwulanEval = vTab.triwulanEval;
                         } else if (c[2] === 'specs' && vTab && typeof vTab === 'object') {
-                            // Migrasi mulus KP & SKM dari CSV versi lama (v3/v4.0) ke struktur Bab II vs Bab III v4.1
                             if (c[1] === 'kp') {
                                 if (Array.isArray(vTab.kp_std) && !vTab.kp_std_prof) td.rutin.rutin_kp_std = vTab.kp_std;
                                 if (Array.isArray(vTab.kp_ikp) && !vTab.kp_ikp_prof) td.rutin.rutin_kp_ikp = vTab.kp_ikp;
@@ -571,14 +604,20 @@ function uploadFromCSV(event) {
             Object.keys(touchedTabs).forEach(function (tid) {
                 var td = state.tabs[tid];
                 if (!td.joins) td.joins = {};
+                if (!td.ringkasanByPeriod) td.ringkasanByPeriod = { tw1: '', tw2: '', tw3: '', tahunan: td.ringkasanNarasi || '' };
                 if (!td.rutin) td.rutin = buildMandatoryRoutineReports(tid, state.cfg.tahun);
                 if (!Array.isArray(td.triwulanEval) || td.triwulanEval.length !== 4) td.triwulanEval = createDefaultTriwulanEval(state.cfg.tahun);
                 if (!Array.isArray(td.pdsaRows)) td.pdsaRows = [];
                 Object.keys(td.specs || {}).forEach(function (sk) { applySpecSchemaCalc(sk, td.specs[sk]); });
                 Object.keys(td.rutin || {}).forEach(function (rk) { applySpecSchemaCalc(rk, td.rutin[rk]); });
+                syncRutinFromBab2AndMonthly(tid);
+                syncLampiranFromBab1to4(tid);
             });
+
             if (state.induk && Array.isArray(state.induk.imppSel)) applySpecSchemaCalc('impp_sel', state.induk.imppSel);
-            if (state.induk && (!Array.isArray(state.induk.rtmRecords) || !state.induk.rtmRecords.length)) state.induk.rtmRecords = buildAutoRtmRecordsFromTabs();
+            // Saat Smart-Merge CSV Tim masuk, otomatis perbarui konsolidasi Laporan Induk, Audit & RTM
+            if (mode === 'TAB') syncIndukFrom12Tabs(currentPeriod);
+            else if (state.induk && (!Array.isArray(state.induk.rtmRecords) || !state.induk.rtmRecords.length)) state.induk.rtmRecords = buildAutoRtmRecordsFromTabs();
 
             applyPaperSizeStyles(currentPaperSize); applyFontStyles(); applyLineSpacingStyles(currentLineSpacing);
 
@@ -587,7 +626,7 @@ function uploadFromCSV(event) {
 
             renderNavbar(); renderTabBar(); renderSidebar(); triggerPreviewRefresh('anchor-kop');
             var msg = mode === 'TAB'
-                ? ('Smart-Merge berhasil ke Tab ' + getTabDef(target).short + ' (tab lain tetap utuh).')
+                ? ('Smart-Merge berhasil ke Tab ' + getTabDef(target).short + ' & otomatis tersinkron ke Induk/Audit/RTM.')
                 : (mode === 'INDUK_ONLY' ? 'CSV Laporan Induk Saja berhasil dimuat.' : ('CSV Keseluruhan (' + Object.keys(touchedTabs).length + ' Tim + Induk) berhasil dimuat.'));
             showAiToast(msg, 'success', 3600);
         } catch (err) {
