@@ -1,12 +1,13 @@
 // ==========================================================================
-// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.1 by Anwar Hidayat
+// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.2 by Anwar Hidayat
 // FILE 5/8 JS: js/mutu-editors.js
-// Pembaruan v4.1:
-// - Default Portrait (Bab I & Bab V Penutup) | Default Landscape (Bab II–IV & Lampiran)
-// - Kategori Indikator (INM/IMPP/IMPEL/TEKNIS) pada Profil & Bulanan
-// - Hapus "(PDSA Ringkas)" & "(TW IV)", ubah ke "Tahunan" & "Ringkasan Eksekutif"
-// - Pemisahan Kontrol Tabel Bulanan & Tabel Triwulanan di Bab III
-// - Editor Lampiran Hasil RTM Lengkap per Triwulan (Tarik Otomatis dari 12 Tab)
+// Pembaruan v4.2:
+// - Tombol "Tarik Data TW Sebelumnya & Sinkronkan" (TW II tarik TW I,
+//   TW III tarik TW I–II, Tahunan tarik TW I–III)
+// - Tombol "Tarik Bab II (Profil & Mandatori)" di Bab III
+// - Narasi Ringkasan Eksekutif & Bab V Induk tersimpan spesifik per Periode
+// - Tombol "Sinkron Bab II–IV" & "AI Sesuaikan" pada SETIAP Lampiran
+// - Tombol "Tarik & Sinkronkan 12 Tim" pada Audit Internal & Laporan Induk
 // ==========================================================================
 
 var _previewDebounceTimer = null;
@@ -29,8 +30,7 @@ function schedulePreviewUpdate(anchorId) {
 }
 
 function toggleCardBody(bodyId, headerEl) {
-    var body = $(bodyId);
-    if (!body) return;
+    var body = $(bodyId); if (!body) return;
     var isHidden = (body.style.display === 'none');
     body.style.display = isHidden ? 'block' : 'none';
     if (headerEl) headerEl.classList.toggle('is-collapsed', !isHidden);
@@ -46,152 +46,159 @@ function setReportPeriod(pKey) {
     renderNavbar();
     renderActiveTabEditor();
     triggerPreviewRefresh('anchor-kop');
-    showAiToast('Periode laporan dialihkan ke: ' + REPORT_PERIODS[pKey].label, 'success', 2200);
+    showAiToast('Periode dialihkan ke: ' + REPORT_PERIODS[pKey].label, 'success', 2200);
 }
 
 function renderNavbar() {
-    var nav = $('appNavbar');
-    if (!nav) return;
-
+    var nav = $('appNavbar'); if (!nav) return;
     var periodBtns = ['tw1', 'tw2', 'tw3', 'tahunan'].map(function (pk) {
         var pm = REPORT_PERIODS[pk];
         return '<button type="button" class="period-btn' + (currentPeriod === pk ? ' active' : '') + '" onclick="setReportPeriod(\'' + pk + '\')" title="Laporan Lengkap ' + escapeHtml(pm.label) + '">' + escapeHtml(pm.short) + '</button>';
     }).join('');
-
-    var paperBtns = ['a4', 'f4'].map(function (sz) {
-        return '<button type="button" class="paper-btn' + (currentPaperSize === sz ? ' active' : '') + '" onclick="setPaperSize(\'' + sz + '\')">' + sz.toUpperCase() + '</button>';
-    }).join('');
-
-    var fontOpts = ['arial', 'calibri', 'times'].map(function (f) {
-        return '<option value="' + f + '"' + (currentFontFamily === f ? ' selected' : '') + '>' + FONT_FAMILIES[f].label + '</option>';
-    }).join('');
-
-    var sizeBtns = [10, 11, 12].map(function (pt) {
-        return '<button type="button" class="font-btn' + (currentFontSize === pt ? ' active' : '') + '" onclick="setFontSize(' + pt + ')">' + pt + '</button>';
-    }).join('');
-
-    var spaceBtns = ['1', '1.15', '1.5'].map(function (sp) {
-        return '<button type="button" class="font-btn' + (currentLineSpacing === sp ? ' active' : '') + '" onclick="setLineSpacing(\'' + sp + '\')">' + LINE_SPACINGS[sp].label + '</button>';
-    }).join('');
+    var paperBtns = ['a4', 'f4'].map(function (sz) { return '<button type="button" class="paper-btn' + (currentPaperSize === sz ? ' active' : '') + '" onclick="setPaperSize(\'' + sz + '\')">' + sz.toUpperCase() + '</button>'; }).join('');
+    var fontOpts = ['arial', 'calibri', 'times'].map(function (f) { return '<option value="' + f + '"' + (currentFontFamily === f ? ' selected' : '') + '>' + FONT_FAMILIES[f].label + '</option>'; }).join('');
+    var sizeBtns = [10, 11, 12].map(function (pt) { return '<button type="button" class="font-btn' + (currentFontSize === pt ? ' active' : '') + '" onclick="setFontSize(' + pt + ')">' + pt + '</button>'; }).join('');
+    var spaceBtns = ['1', '1.15', '1.5'].map(function (sp) { return '<button type="button" class="font-btn' + (currentLineSpacing === sp ? ' active' : '') + '" onclick="setLineSpacing(\'' + sp + '\')">' + LINE_SPACINGS[sp].label + '</button>'; }).join('');
 
     nav.innerHTML =
-        '<div class="brand">' +
-            '<i class="fa-solid fa-shield-heart"></i>' +
-            '<div>' +
-                '<span class="brand-title">Generator Mutu Akreditasi Puskesmas Pro v4.1 by Anwar Hidayat</span>' +
-                '<span class="brand-sub">Fokus Instrumen Akreditasi &bull; 12 Tim Mutu + Induk (IMPP, 6 INM &amp; RTM) &bull; Laporan TW I, TW II, TW III &amp; Tahunan</span>' +
-            '</div>' +
-        '</div>' +
+        '<div class="brand"><i class="fa-solid fa-shield-heart"></i><div>' +
+            '<span class="brand-title">Generator Mutu Akreditasi Puskesmas Pro v4.2 by Anwar Hidayat</span>' +
+            '<span class="brand-sub">Sinkron Berjenjang TW I &rarr; TW II &rarr; TW III &rarr; Tahunan &bull; 12 Tim Mutu + Induk (IMPP, 6 INM &amp; RTM)</span>' +
+        '</div></div>' +
         '<div class="navbar-controls">' +
             '<div class="paper-switcher period-switcher" title="Pilih Periode Laporan Lengkap (Cover s.d. Lampiran)">' +
                 '<span class="switcher-label" style="color:#065f46;"><i class="fa-solid fa-calendar-check"></i> Periode:</span>' + periodBtns +
             '</div>' +
-            '<div class="paper-switcher" title="Ukuran Kertas">' + paperBtns + '</div>' +
-            '<div class="paper-switcher" title="Huruf & Ukuran"><select class="nav-font-select" onchange="setFontFamily(this.value)">' + fontOpts + '</select>' + sizeBtns + '</div>' +
-            '<div class="paper-switcher" title="Spasi Baris">' + spaceBtns + '</div>' +
+            '<div class="paper-switcher">' + paperBtns + '</div>' +
+            '<div class="paper-switcher"><select class="nav-font-select" onchange="setFontFamily(this.value)">' + fontOpts + '</select>' + sizeBtns + '</div>' +
+            '<div class="paper-switcher">' + spaceBtns + '</div>' +
             '<div class="nav-file-actions">' +
-                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'tab\')" title="Simpan CSV Tab aktif"><i class="fa-solid fa-file-csv"></i> CSV Tab</button>' +
-                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'induk_only\')" title="Simpan CSV Laporan Induk"><i class="fa-solid fa-file-lines"></i> CSV Induk</button>' +
-                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'all\')" title="Simpan CSV 13 Tab"><i class="fa-solid fa-floppy-disk"></i> CSV Semua</button>' +
-                '<button type="button" class="btn btn-outline btn-nav-action" onclick="$(\'inpUploadCSV\').click()" title="Upload / Gabung CSV (Smart-Merge)"><i class="fa-solid fa-upload"></i> Upload</button>' +
+                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'tab\')"><i class="fa-solid fa-file-csv"></i> CSV Tab</button>' +
+                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'induk_only\')"><i class="fa-solid fa-file-lines"></i> CSV Induk</button>' +
+                '<button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV(\'all\')"><i class="fa-solid fa-floppy-disk"></i> CSV Semua</button>' +
+                '<button type="button" class="btn btn-outline btn-nav-action" onclick="$(\'inpUploadCSV\').click()"><i class="fa-solid fa-upload"></i> Upload</button>' +
                 '<button type="button" class="btn btn-success btn-nav-print" onclick="printDocument()"><i class="fa-solid fa-print"></i> Cetak / PDF</button>' +
             '</div>' +
         '</div>';
 }
 
 function renderTabBar() {
-    var bar = $('appTabBar');
-    if (!bar) return;
+    var bar = $('appTabBar'); if (!bar) return;
     bar.innerHTML = MUTU_TABS.map(function (t) {
         var dot = t.isInduk ? '' : '<span class="tab-dot' + (isTabFilled(t.id) ? ' is-filled' : '') + '"></span>';
         var inmTag = (t.inmCodes && t.inmCodes.length) ? ' <span class="inm-pill">' + t.inmCodes.length + ' INM</span>' : '';
         return '<button type="button" class="mod-tab' + (currentTabId === t.id ? ' active' : '') + (t.isInduk ? ' is-induk' : '') + '" onclick="switchTab(\'' + t.id + '\')" title="' + escapeHtml(t.nama) + '">' +
-            '<span class="step-pill">' + t.no + '</span>' + escapeHtml(t.short) + inmTag + dot +
-        '</button>';
+            '<span class="step-pill">' + t.no + '</span>' + escapeHtml(t.short) + inmTag + dot + '</button>';
     }).join('');
 }
 
 function renderPreviewToolbar() {
-    var tb = $('previewToolbar');
-    if (!tb) return;
-    var zOpts = [['fit', 'Fit Lebar'], ['0.75', '75%'], ['0.85', '85%'], ['1', '100%']];
-    var zHtml = zOpts.map(function (z) {
+    var tb = $('previewToolbar'); if (!tb) return;
+    var zHtml = [['fit', 'Fit Lebar'], ['0.75', '75%'], ['0.85', '85%'], ['1', '100%']].map(function (z) {
         return '<button type="button" class="font-btn zoom-btn' + (String(currentPreviewZoom) === z[0] ? ' active' : '') + '" data-zoom="' + z[0] + '" onclick="setPreviewZoom(\'' + z[0] + '\')">' + z[1] + '</button>';
     }).join('');
-    tb.innerHTML =
-        '<div class="preview-toolbar-left">' +
-            '<span class="badge" id="pageSummaryBadge"><i class="fa-solid fa-layer-group"></i> 1 Hal.</span>' +
-            '<span class="preview-focus-hint" id="previewFocusHint"><i class="fa-solid fa-crosshairs"></i> Sorot otomatis ke bagian yang diubah</span>' +
-        '</div>' +
-        '<div class="preview-toolbar-right">' +
-            '<div class="paper-switcher"><span class="switcher-label"><i class="fa-solid fa-magnifying-glass"></i> Zoom:</span>' + zHtml + '</div>' +
-        '</div>';
+    tb.innerHTML = '<div class="preview-toolbar-left"><span class="badge" id="pageSummaryBadge"><i class="fa-solid fa-layer-group"></i> 1 Hal.</span><span class="preview-focus-hint" id="previewFocusHint"><i class="fa-solid fa-crosshairs"></i> Sorot otomatis ke bagian yang diubah</span></div>' +
+        '<div class="preview-toolbar-right"><div class="paper-switcher"><span class="switcher-label"><i class="fa-solid fa-magnifying-glass"></i> Zoom:</span>' + zHtml + '</div></div>';
 }
 
 function switchTab(tabId) {
-    currentTabId = tabId;
-    currentStepId = 'step1';
-    lastFocusAnchor = '';
-    renderTabBar();
-    renderActiveTabEditor();
-    updatePipelineStatus();
-    var pArea = $('previewAreaContainer');
-    if (pArea) { pArea.scrollTop = 0; pArea.scrollLeft = 0; }
+    currentTabId = tabId; currentStepId = 'step1'; lastFocusAnchor = '';
+    renderTabBar(); renderActiveTabEditor(); updatePipelineStatus();
+    var pArea = $('previewAreaContainer'); if (pArea) { pArea.scrollTop = 0; pArea.scrollLeft = 0; }
     triggerPreviewRefresh('anchor-kop');
 }
 
 function switchStep(stepId) {
-    currentStepId = stepId;
-    renderActiveTabEditor();
+    currentStepId = stepId; renderActiveTabEditor();
     var map = { step1: 'bab1', step2: 'bab3', step3: 'bab4' };
     if (map[stepId] && typeof focusPreviewAnchor === 'function') focusPreviewAnchor(map[stepId], true);
 }
 
 // ==========================================================================
-// 2. SIDEBAR MASTER (KOLABORASI CSV, IDENTITAS INSTANSI & PEJABAT)
+// 2. AKSI SINKRONISASI BERJENJANG (TW I -> II -> III -> TAHUNAN & BAB II -> LAMPIRAN)
+// ==========================================================================
+
+function onSyncActiveTabFlow() {
+    var pm = getPeriodMeta(), t = getTabDef(currentTabId);
+    if (currentTabId === 'induk') { onSyncIndukAll(); return; }
+    if (currentTabId === 'audit') {
+        state.tabs.audit.specs.aud_rnc = buildAutoAuditPlanFromTabs(pm.key);
+    }
+    pullPreviousQuartersIntoPeriod(currentTabId, pm.key);
+    renderActiveTabEditor();
+    triggerPreviewRefresh(currentStepId === 'step2' ? 'bab3' : (currentStepId === 'step3' ? 'bab4' : 'bab2'));
+    showAiToast('Berhasil menyinkronkan ' + t.short + ' (Bab II → III → IV → Lampiran' + (pm.prevLabel ? (' & menarik ' + pm.prevLabel) : '') + ').', 'success', 3200);
+}
+
+function onPullBab2ToBab3() {
+    var added = syncBab2ToMonthly(currentTabId);
+    syncRutinFromBab2AndMonthly(currentTabId);
+    renderActiveTabEditor();
+    triggerPreviewRefresh('monev-monthly');
+    showAiToast('Bab III disinkronkan dari Profil & Mandatori Bab II' + (added ? (' (+' + added + ' indikator baru)') : '') + '.', 'success', 2800);
+}
+
+function onPullPrevQuartersActiveTab() {
+    var pm = getPeriodMeta();
+    pullPreviousQuartersIntoPeriod(currentTabId, pm.key);
+    renderActiveTabEditor();
+    triggerPreviewRefresh('bab4');
+    showAiToast('Data ' + (pm.prevLabel || 'TW I') + ' berhasil ditarik & diselaraskan ke Evaluasi ' + pm.short + ' dan RTL.', 'success', 3000);
+}
+
+function onSyncLampiransFromBabs() {
+    syncLampiranFromBab1to4(currentTabId);
+    renderActiveTabEditor();
+    triggerPreviewRefresh(currentTabId === 'induk' ? 'ind-rtm-lamp' : 'lamp-0');
+    showAiToast('Isi Lampiran berhasil diselaraskan dengan Bab II–IV.', 'success', 2600);
+}
+
+function onSyncIndukAll() {
+    var pm = getPeriodMeta();
+    // Sinkronkan dulu seluruh 12 tim agar angka rutin, evaluasi TW & IMPP benar-benar selaras
+    MUTU_TABS.filter(function (x) { return !x.isInduk; }).forEach(function (x) {
+        syncBab2ToMonthly(x.id);
+        syncRutinFromBab2AndMonthly(x.id);
+    });
+    syncIndukFrom12Tabs(pm.key);
+    renderActiveTabEditor();
+    triggerPreviewRefresh('anchor-ringkasan');
+    showAiToast('Laporan Induk, 6 INM, IMPP, Audit & Hasil RTM berhasil ditarik dari 12 Tim (' + pm.short + ').', 'success', 3400);
+}
+
+// ==========================================================================
+// 3. SIDEBAR MASTER (KOLABORASI CSV, IDENTITAS INSTANSI & PEJABAT)
 // ==========================================================================
 
 function setCfgField(key, val, anchorId) { state.cfg[key] = val; schedulePreviewUpdate(anchorId || 'anchor-kop'); }
-
 function onPimpinanPresetChange(val) {
     if (val === '__custom__') { var inp = $('cfgPimpinanJabatan'); if (inp) { inp.focus(); inp.select(); } return; }
-    state.cfg.pimpinanJabatan = val;
-    if ($('cfgPimpinanJabatan')) $('cfgPimpinanJabatan').value = val;
-    schedulePreviewUpdate('anchor-ttd');
+    state.cfg.pimpinanJabatan = val; if ($('cfgPimpinanJabatan')) $('cfgPimpinanJabatan').value = val; schedulePreviewUpdate('anchor-ttd');
 }
-
 function onPimpinanManualInput(val) {
     state.cfg.pimpinanJabatan = val;
-    var sel = $('cfgPimpinanJabatanPreset');
-    if (sel) sel.value = PIMPINAN_JABATAN_PRESETS.indexOf(val.trim()) >= 0 ? val.trim() : '__custom__';
+    var sel = $('cfgPimpinanJabatanPreset'); if (sel) sel.value = PIMPINAN_JABATAN_PRESETS.indexOf(val.trim()) >= 0 ? val.trim() : '__custom__';
     schedulePreviewUpdate('anchor-ttd');
 }
-
 function onClearActiveTabText() {
     var t = getTabDef(currentTabId);
     if (!confirm('Hapus semua tulisan pada Tab "' + t.short + '"?\n(Struktur Bab, kerangka tabel & template grafik tetap dipertahankan)')) return;
-    clearTabTextPreserveStructure(currentTabId);
-    renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
+    clearTabTextPreserveStructure(currentTabId); renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
     showAiToast('Tulisan Tab ' + t.short + ' dikosongkan; struktur tetap utuh.', 'success', 2600);
 }
-
 function onClearAllTabsText() {
     if (!confirm('Hapus semua tulisan di SELURUH 13 Tab?\n(Struktur Bab, kerangka tabel & template grafik tetap dipertahankan)')) return;
-    clearAllTextPreserveStructure();
-    renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
+    clearAllTextPreserveStructure(); renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
     showAiToast('Semua tulisan 13 Tab dikosongkan; struktur tetap utuh.', 'success', 2800);
 }
-
 function onReloadFullPresets() {
-    if (!confirm('Muat ulang Preset Lengkap 13 Tab Akreditasi Puskesmas?')) return;
-    loadFullMutuPresets();
-    renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
-    showAiToast('Preset lengkap 13 Tab berhasil dimuat ulang.', 'success', 2600);
+    if (!confirm('Muat ulang Preset Lengkap 13 Tab yang tersinkron penuh antar-bab dan antar-triwulan?')) return;
+    loadFullMutuPresets(); renderActiveTabEditor(); triggerPreviewRefresh('anchor-kop');
+    showAiToast('Preset lengkap 13 Tab v4.2 berhasil dimuat ulang.', 'success', 2600);
 }
 
 function updatePipelineStatus() {
-    var box = $('pipelineStatusBox');
-    if (!box) return;
+    var box = $('pipelineStatusBox'); if (!box) return;
     var pm = getPeriodMeta();
     box.innerHTML = MUTU_TABS.map(function (t) {
         var st = t.isInduk
@@ -203,13 +210,10 @@ function updatePipelineStatus() {
 }
 
 function renderSidebar() {
-    var side = $('appSidebar');
-    if (!side) return;
+    var side = $('appSidebar'); if (!side) return;
     var c = state.cfg;
     var pPreset = PIMPINAN_JABATAN_PRESETS.indexOf((c.pimpinanJabatan || '').trim()) >= 0 ? c.pimpinanJabatan.trim() : '__custom__';
-    var pOpts = PIMPINAN_JABATAN_PRESETS.map(function (p) {
-        return '<option value="' + escapeHtml(p) + '"' + (pPreset === p ? ' selected' : '') + '>' + escapeHtml(p) + '</option>';
-    }).join('') + '<option value="__custom__"' + (pPreset === '__custom__' ? ' selected' : '') + '>Lainnya (Ketik Kustom)...</option>';
+    var pOpts = PIMPINAN_JABATAN_PRESETS.map(function (p) { return '<option value="' + escapeHtml(p) + '"' + (pPreset === p ? ' selected' : '') + '>' + escapeHtml(p) + '</option>'; }).join('') + '<option value="__custom__"' + (pPreset === '__custom__' ? ' selected' : '') + '>Lainnya (Ketik Kustom)...</option>';
 
     side.innerHTML =
         '<div class="card">' +
@@ -221,7 +225,7 @@ function renderSidebar() {
                     '<button type="button" class="btn btn-outline btn-xs" onclick="saveToCSV(\'all\')"><i class="fa-solid fa-floppy-disk"></i> CSV Semua</button>' +
                     '<button type="button" class="btn btn-ghost btn-xs" onclick="$(\'inpUploadCSV\').click()"><i class="fa-solid fa-upload"></i> Upload</button>' +
                 '</div>' +
-                '<small class="help-text" style="margin-bottom:6px;">Tiap Tim simpan <strong>CSV Tab</strong> &rarr; Ketua Tim Mutu gabung lewat <strong>Upload (Smart-Merge)</strong> tanpa menimpa tab lain.</small>' +
+                '<small class="help-text" style="margin-bottom:6px;">Tiap Tim simpan <strong>CSV Tab</strong> &rarr; Ketua Tim Mutu gabung lewat <strong>Upload (Smart-Merge)</strong> lalu klik <strong>Tarik &amp; Sinkronkan 12 Tim</strong>.</small>' +
                 '<div class="pipeline-status-box" id="pipelineStatusBox"></div>' +
                 '<div class="form-row-3" style="margin-top:7px;">' +
                     '<button type="button" class="btn btn-xs btn-outline" onclick="onReloadFullPresets()"><i class="fa-solid fa-rotate"></i> Preset 13 Tab</button>' +
@@ -266,16 +270,36 @@ function renderSidebar() {
                     '<div class="form-group" style="margin-bottom:0;"><label>NIP Kepala Dinas</label><input type="text" data-anc="anchor-ttd" value="' + escapeHtml(c.nipKaDinkes) + '" placeholder="Kosong = titik-titik" oninput="setCfgField(\'nipKaDinkes\',this.value,\'anchor-ttd\')"></div>' +
                 '</div>' +
             '</div>' +
-        '</div>' +
-        '<div id="activeTabEditorWrap"></div>';
+        '</div><div id="activeTabEditorWrap"></div>';
 
     updatePipelineStatus();
     renderActiveTabEditor();
 }
 
 // ==========================================================================
-// 3. HELPER KONTROL MENYATU/HAL. BARU, ORIENTASI & KOTAK AI
+// 4. HELPER KONTROL MENYATU/HAL. BARU, ORIENTASI, NARASI PERIODE & KOTAK AI
 // ==========================================================================
+
+function getPeriodRingkasan(docObj, pKey) {
+    var pk = pKey || currentPeriod;
+    if (docObj && docObj.ringkasanByPeriod && typeof docObj.ringkasanByPeriod[pk] === 'string') return docObj.ringkasanByPeriod[pk];
+    return (docObj && docObj.ringkasanNarasi) || '';
+}
+
+function setPeriodRingkasan(val, rerender) {
+    var docObj = getActiveDocObj(); if (!docObj) return;
+    if (!docObj.ringkasanByPeriod) docObj.ringkasanByPeriod = { tw1: '', tw2: '', tw3: '', tahunan: '' };
+    docObj.ringkasanByPeriod[currentPeriod] = val;
+    docObj.ringkasanNarasi = val;
+    if (rerender) { renderActiveTabEditor(); triggerPreviewRefresh('anchor-ringkasan'); }
+    else schedulePreviewUpdate('anchor-ringkasan');
+}
+
+function setIndukPeriodField(key, val, anchorId) {
+    var narr = getIndukNarrForPeriod(currentPeriod);
+    narr[key] = val;
+    schedulePreviewUpdate(anchorId || 'ind-i5');
+}
 
 function shouldSeparateSection(docObj, key, defaultSeparate) {
     var v = docObj && docObj.joins && docObj.joins[key];
@@ -283,20 +307,17 @@ function shouldSeparateSection(docObj, key, defaultSeparate) {
     if (v === 'join' || v === true) return false;
     return !!defaultSeparate;
 }
-
 function toggleSectionBreak(key, defaultSeparate, anchorId) {
     var obj = getActiveDocObj(); if (!obj) return;
     if (!obj.joins) obj.joins = {};
     obj.joins[key] = shouldSeparateSection(obj, key, defaultSeparate) ? 'join' : 'break';
     renderActiveTabEditor(); triggerPreviewRefresh(anchorId || key);
 }
-
 function breakToggleHtml(docObj, key, defaultSeparate, anchorId) {
     var isSep = shouldSeparateSection(docObj, key, defaultSeparate), anc = anchorId || key;
-    return '<button type="button" class="join-btn' + (!isSep ? ' is-joined' : '') + '" data-anc="' + escapeHtml(anc) + '" title="' + (isSep ? 'Terpisah ke halaman baru (klik untuk menyatu)' : 'Menyatu dengan bagian atas (klik untuk halaman baru)') + '" onclick="toggleSectionBreak(\'' + escapeHtml(key) + '\',' + (defaultSeparate ? 'true' : 'false') + ',\'' + escapeHtml(anc) + '\')">' +
+    return '<button type="button" class="join-btn' + (!isSep ? ' is-joined' : '') + '" data-anc="' + escapeHtml(anc) + '" onclick="toggleSectionBreak(\'' + escapeHtml(key) + '\',' + (defaultSeparate ? 'true' : 'false') + ',\'' + escapeHtml(anc) + '\')">' +
         '<i class="fa-solid ' + (!isSep ? 'fa-link' : 'fa-file-circle-plus') + '"></i> ' + (!isSep ? 'Menyatu' : 'Hal. Baru') + '</button>';
 }
-
 function setTabField(path, val, anchorId, rerender) {
     var obj = getActiveDocObj(); if (!obj) return;
     var ks = path.split('.'), ref = obj;
@@ -304,32 +325,23 @@ function setTabField(path, val, anchorId, rerender) {
     ref[ks[0]] = val;
     if (rerender) { renderActiveTabEditor(); triggerPreviewRefresh(anchorId); } else schedulePreviewUpdate(anchorId);
 }
-
 function setTabOrient(key, val, anchorId) {
     var obj = getActiveDocObj(); if (!obj) return;
     if (!obj.orientasi) obj.orientasi = {};
     obj.orientasi[key] = normalizeOrientation(val);
     renderActiveTabEditor(); triggerPreviewRefresh(anchorId || key);
 }
-
 function orientSelectHtml(docObj, key, fallback, anchorId, isSub, babKey) {
-    var cur = isSub ? getSubOrient(docObj, key, babKey, fallback) : getSectionOrient(docObj, key, fallback);
-    var anc = anchorId || key;
+    var cur = isSub ? getSubOrient(docObj, key, babKey, fallback) : getSectionOrient(docObj, key, fallback), anc = anchorId || key;
     return '<select class="orient-select' + (cur === 'landscape' ? ' is-land' : '') + '" data-anc="' + escapeHtml(anc) + '" onchange="setTabOrient(\'' + escapeHtml(key) + '\',this.value,\'' + escapeHtml(anc) + '\')">' +
-        '<option value="portrait"' + (cur === 'portrait' ? ' selected' : '') + '>Portrait</option>' +
-        '<option value="landscape"' + (cur === 'landscape' ? ' selected' : '') + '>Landscape</option></select>';
+        '<option value="portrait"' + (cur === 'portrait' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (cur === 'landscape' ? ' selected' : '') + '>Landscape</option></select>';
 }
-
-function subSecCtrlHtml(docObj, key, fallback, anchorId, babKey) {
-    return breakToggleHtml(docObj, key, false, anchorId) + orientSelectHtml(docObj, key, fallback || 'landscape', anchorId, true, babKey);
-}
-
+function subSecCtrlHtml(docObj, key, fallback, anchorId, babKey) { return breakToggleHtml(docObj, key, false, anchorId) + orientSelectHtml(docObj, key, fallback || 'landscape', anchorId, true, babKey); }
 function babHeaderBarHtml(docObj, key, title, fallback, anchorId, hideBreak) {
     var ctrls = (hideBreak ? '' : breakToggleHtml(docObj, key, true, anchorId)) + orientSelectHtml(docObj, key, fallback || 'landscape', anchorId || key, false);
     return '<div class="section-head-inline" style="margin:6px 0;padding:4px 7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;" data-anc="' + escapeHtml(anchorId || key) + '">' +
         '<label class="section-label" style="color:#1e3a8a;">' + title + '</label><div class="builder-actions">' + ctrls + '</div></div>';
 }
-
 function aiStageBoxHtml(task, boxId, title, placeholder, allowFile) {
     var fileHtml = allowFile
         ? '<div class="form-group" style="margin-bottom:5px;"><label style="font-size:0.68rem;">Unggah File Pendukung (.xlsx, .pdf, .csv, .txt, Gambar — Maks 4 MB)</label>' +
@@ -342,30 +354,15 @@ function aiStageBoxHtml(task, boxId, title, placeholder, allowFile) {
 }
 
 // ==========================================================================
-// 4. BUILDER SKEMA UNIVERSAL (MANDATORI, RUTIN, PROFIL & IMPP INDUK)
+// 5. BUILDER SKEMA UNIVERSAL
 // ==========================================================================
 
 function _resolveBucketInfo(docObj, bucket, secKey) {
-    if (bucket === 'specs') {
-        if (!docObj.specs) docObj.specs = {}; if (!Array.isArray(docObj.specs[secKey])) docObj.specs[secKey] = [];
-        return { arr: docObj.specs[secKey], key: 'sec_' + secKey, anc: 'sec-' + secKey, aiTask: 'spec:' + secKey };
-    }
-    if (bucket === 'rutin') {
-        if (!docObj.rutin) docObj.rutin = {}; if (!Array.isArray(docObj.rutin[secKey])) docObj.rutin[secKey] = [];
-        return { arr: docObj.rutin[secKey], key: 'rutin_' + secKey, anc: 'rutin-' + secKey, aiTask: 'rutin:' + secKey };
-    }
-    if (bucket === 'profilIndikator') {
-        if (!Array.isArray(docObj.profilIndikator)) docObj.profilIndikator = [];
-        return { arr: docObj.profilIndikator, key: 'profil_mutu', anc: 'profil-mutu', aiTask: 'profil_mutu' };
-    }
-    if (bucket === 'induk:imppSel') {
-        if (!Array.isArray(state.induk.imppSel)) state.induk.imppSel = [];
-        return { arr: state.induk.imppSel, key: 'i_impp_sel', anc: 'ind-impp-sel', aiTask: 'induk_impp_sel' };
-    }
-    if (bucket === 'induk:imppProfil') {
-        if (!Array.isArray(state.induk.imppProfil)) state.induk.imppProfil = [];
-        return { arr: state.induk.imppProfil, key: 'i_impp_prof', anc: 'ind-impp-prof', aiTask: 'induk_impp_prof' };
-    }
+    if (bucket === 'specs') { if (!docObj.specs) docObj.specs = {}; if (!Array.isArray(docObj.specs[secKey])) docObj.specs[secKey] = []; return { arr: docObj.specs[secKey], key: 'sec_' + secKey, anc: 'sec-' + secKey, aiTask: 'spec:' + secKey }; }
+    if (bucket === 'rutin') { if (!docObj.rutin) docObj.rutin = {}; if (!Array.isArray(docObj.rutin[secKey])) docObj.rutin[secKey] = []; return { arr: docObj.rutin[secKey], key: 'rutin_' + secKey, anc: 'rutin-' + secKey, aiTask: 'rutin:' + secKey }; }
+    if (bucket === 'profilIndikator') { if (!Array.isArray(docObj.profilIndikator)) docObj.profilIndikator = []; return { arr: docObj.profilIndikator, key: 'profil_mutu', anc: 'profil-mutu', aiTask: 'profil_mutu' }; }
+    if (bucket === 'induk:imppSel') { if (!Array.isArray(state.induk.imppSel)) state.induk.imppSel = []; return { arr: state.induk.imppSel, key: 'i_impp_sel', anc: 'ind-impp-sel', aiTask: 'induk_impp_sel' }; }
+    if (bucket === 'induk:imppProfil') { if (!Array.isArray(state.induk.imppProfil)) state.induk.imppProfil = []; return { arr: state.induk.imppProfil, key: 'i_impp_prof', anc: 'ind-impp-prof', aiTask: 'induk_impp_prof' }; }
     return { arr: [], key: secKey, anc: secKey, aiTask: '' };
 }
 
@@ -374,8 +371,7 @@ function buildSchemaBucketEditorHtml(docObj, bucket, secKey, babKey, extraBtnsHt
     var info = _resolveBucketInfo(docObj, bucket, secKey), rows = info.arr;
     applySpecSchemaCalc(secKey, rows);
 
-    var html = '<div class="builder-item" data-anc="' + info.anc + '">' +
-        '<div class="section-head-inline"><label class="section-label"><i class="fa-solid fa-table-list"></i> ' + escapeHtml(customTitle || sc.title) + ' (' + rows.length + ')</label>' +
+    var html = '<div class="builder-item" data-anc="' + info.anc + '"><div class="section-head-inline"><label class="section-label"><i class="fa-solid fa-table-list"></i> ' + escapeHtml(customTitle || sc.title) + ' (' + rows.length + ')</label>' +
         '<div class="builder-actions">' + subSecCtrlHtml(docObj, info.key, sc.orient, info.anc, babKey) + (extraBtnsHtml || '') +
         (info.aiTask ? '<button type="button" class="btn btn-xs btn-ai" onclick="runAiStageTask(\'' + escapeHtml(info.aiTask) + '\',\'' + escapeHtml(info.key) + '\')"><i class="fa-solid fa-wand-magic-sparkles"></i> AI</button>' : '') +
         '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addBucketRow(\'' + escapeHtml(bucket) + '\',\'' + escapeHtml(secKey) + '\')"><i class="fa-solid fa-plus"></i></button></div></div>';
@@ -390,19 +386,11 @@ function buildSchemaBucketEditorHtml(docObj, bucket, secKey, babKey, extraBtnsHt
         html += '<button type="button" class="btn btn-xs btn-danger" onclick="removeBucketRow(\'' + escapeHtml(bucket) + '\',\'' + escapeHtml(secKey) + '\',' + idx + ')"><i class="fa-solid fa-trash"></i></button></div></div>';
 
         var numGroup = [];
-        function flushNums() {
-            if (!numGroup.length) return;
-            html += '<div class="' + (numGroup.length >= 4 ? 'score-grid-4' : (numGroup.length === 3 ? 'form-row-3' : 'form-row')) + '" style="margin-bottom:4px;">' + numGroup.join('') + '</div>';
-            numGroup = [];
-        }
-
+        function flushNums() { if (!numGroup.length) return; html += '<div class="' + (numGroup.length >= 4 ? 'score-grid-4' : (numGroup.length === 3 ? 'form-row-3' : 'form-row')) + '" style="margin-bottom:4px;">' + numGroup.join('') + '</div>'; numGroup = []; }
         sc.fields.forEach(function (f) {
             var val = (r[f.k] !== undefined && r[f.k] !== null) ? r[f.k] : '';
             var evArgs = '\'' + escapeHtml(bucket) + '\',\'' + escapeHtml(secKey) + '\',' + idx + ',\'' + escapeHtml(f.k) + '\'';
-            if (f.t === 'num') {
-                numGroup.push('<div class="score-box"><label>' + escapeHtml(f.l) + '</label><input type="number" step="any"' + (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + ' data-anc="' + rAnc + '" value="' + escapeHtml(val) + '" onchange="updateBucketField(' + evArgs + ',this.value,true)"></div>');
-                return;
-            }
+            if (f.t === 'num') { numGroup.push('<div class="score-box"><label>' + escapeHtml(f.l) + '</label><input type="number" step="any"' + (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + ' data-anc="' + rAnc + '" value="' + escapeHtml(val) + '" onchange="updateBucketField(' + evArgs + ',this.value,true)"></div>'); return; }
             flushNums();
             if (f.t === 'chk') html += '<label class="check-option" style="margin-bottom:4px !important;"><input type="checkbox" data-anc="' + rAnc + '"' + (val ? ' checked' : '') + ' onchange="updateBucketField(' + evArgs + ',this.checked,true)"><span>' + escapeHtml(f.l) + '</span></label>';
             else if (f.t === 'ro') html += '<div class="form-group" style="margin-bottom:4px;"><label>' + escapeHtml(f.l) + '</label><input type="text" readonly class="money-display" data-anc="' + rAnc + '" value="' + escapeHtml(val) + '"></div>';
@@ -410,8 +398,7 @@ function buildSchemaBucketEditorHtml(docObj, bucket, secKey, babKey, extraBtnsHt
             else if (f.t === 'ta') html += '<div class="form-group" style="margin-bottom:4px;"><label>' + escapeHtml(f.l) + '</label><textarea rows="2" data-anc="' + rAnc + '" oninput="updateBucketField(' + evArgs + ',this.value,false)">' + escapeHtml(val) + '</textarea></div>';
             else html += '<div class="form-group" style="margin-bottom:4px;"><label>' + escapeHtml(f.l) + '</label><input type="text" data-anc="' + rAnc + '" value="' + escapeHtml(val) + '" oninput="updateBucketField(' + evArgs + ',this.value,false)"></div>';
         });
-        flushNums();
-        html += '</div>';
+        flushNums(); html += '</div>';
     });
     return html + '</div>';
 }
@@ -423,26 +410,16 @@ function addBucketRow(bucket, secKey) {
     info.arr.push(row); applySpecSchemaCalc(secKey, info.arr);
     renderActiveTabEditor(); triggerPreviewRefresh(info.anc + '-' + (info.arr.length - 1));
 }
-function removeBucketRow(bucket, secKey, idx) {
-    var info = _resolveBucketInfo(getActiveDocObj(), bucket, secKey);
-    info.arr.splice(idx, 1); applySpecSchemaCalc(secKey, info.arr);
-    renderActiveTabEditor(); triggerPreviewRefresh(info.anc);
-}
-function moveBucketRow(bucket, secKey, idx, delta) {
-    var info = _resolveBucketInfo(getActiveDocObj(), bucket, secKey), t = idx + delta;
-    if (t < 0 || t >= info.arr.length) return;
-    var tmp = info.arr[idx]; info.arr[idx] = info.arr[t]; info.arr[t] = tmp;
-    renderActiveTabEditor(); triggerPreviewRefresh(info.anc + '-' + t);
-}
+function removeBucketRow(bucket, secKey, idx) { var info = _resolveBucketInfo(getActiveDocObj(), bucket, secKey); info.arr.splice(idx, 1); applySpecSchemaCalc(secKey, info.arr); renderActiveTabEditor(); triggerPreviewRefresh(info.anc); }
+function moveBucketRow(bucket, secKey, idx, delta) { var info = _resolveBucketInfo(getActiveDocObj(), bucket, secKey), t = idx + delta; if (t < 0 || t >= info.arr.length) return; var tmp = info.arr[idx]; info.arr[idx] = info.arr[t]; info.arr[t] = tmp; renderActiveTabEditor(); triggerPreviewRefresh(info.anc + '-' + t); }
 function updateBucketField(bucket, secKey, idx, key, val, rerender) {
     var info = _resolveBucketInfo(getActiveDocObj(), bucket, secKey); if (!info.arr[idx]) return;
     info.arr[idx][key] = val; applySpecSchemaCalc(secKey, info.arr);
-    var anc = info.anc + '-' + idx;
-    if (rerender) { renderActiveTabEditor(); triggerPreviewRefresh(anc); } else schedulePreviewUpdate(anc);
+    var anc = info.anc + '-' + idx; if (rerender) { renderActiveTabEditor(); triggerPreviewRefresh(anc); } else schedulePreviewUpdate(anc);
 }
 
 // ==========================================================================
-// 5. DISPATCHER EDITOR TAB AKTIF (TAB 1–12: 3 LANGKAH | TAB 13: INDUK + RTM)
+// 6. DISPATCHER EDITOR TAB AKTIF (TAB 1–12 & TAB 13 INDUK)
 // ==========================================================================
 
 function renderActiveTabEditor() {
@@ -451,12 +428,10 @@ function renderActiveTabEditor() {
     if (t.isInduk) { wrap.innerHTML = buildIndukEditorHtml(t, pm); return; }
 
     var d = state.tabs[currentTabId];
+    var syncLbl = pm.prevLabel ? ('Tarik ' + pm.prevLabel + ' & Sinkronkan Bab II–Lampiran') : 'Sinkronkan Bab II → III → IV → Lampiran';
+
     var guideHtml = '<div class="guide-card"><div><strong>Panduan Cepat (' + escapeHtml(pm.short) + '):</strong> ' + escapeHtml(t.guide) + '</div>' +
-        '<div class="guide-steps">' +
-            '<span class="guide-pill' + ((d.profilIndikator || []).length ? ' is-done' : '') + '">1. Profil &amp; Mandatori</span>' +
-            '<span class="guide-pill' + ((d.monthlyRows || []).length ? ' is-done' : '') + '">2. Bulanan, TW &amp; Rutin</span>' +
-            '<span class="guide-pill' + ((d.pdsaRows || []).length ? ' is-done' : '') + '">3. Evaluasi, RTL &amp; Lamp.</span>' +
-        '</div></div>';
+        '<div style="margin-top:6px;"><button type="button" class="btn btn-xs btn-primary" style="width:100%;" onclick="onSyncActiveTabFlow()"><i class="fa-solid fa-arrows-rotate"></i> ' + escapeHtml(syncLbl) + '</button></div></div>';
 
     var stepBar = '<div class="subtab-bar is-cols-3">' + MUTU_STEPS.map(function (st) {
         return '<button type="button" class="subtab-btn' + (currentStepId === st.id ? ' active' : '') + '" onclick="switchStep(\'' + st.id + '\')">' + escapeHtml(st.label) + '</button>';
@@ -469,12 +444,11 @@ function renderActiveTabEditor() {
         '<button type="button" class="btn btn-success" onclick="printDocument()"><i class="fa-solid fa-print"></i> Cetak / Ekspor PDF (' + escapeHtml(t.short) + ' — ' + escapeHtml(pm.short) + ')</button></div></div>';
 }
 
-// --- LANGKAH 1: IDENTITAS, BAB I PENDAHULUAN (PORTRAIT), BAB II PROFIL & MANDATORI (LANDSCAPE) ---
 function buildStep1ProfilMandatoriHtml(t, d, pm) {
     var o = d.opts || {};
     var mandHtml = (t.mandSecs || []).map(function (secKey) {
         var extra = '';
-        if (t.id === 'audit' && secKey === 'aud_rnc') extra = '<button type="button" class="btn btn-xs btn-outline" onclick="pullAutoAuditPlan()">Tarik Indikator</button>';
+        if (t.id === 'audit' && secKey === 'aud_rnc') extra = '<button type="button" class="btn btn-xs btn-outline" onclick="pullAutoAuditPlan()">Tarik 12 Tim</button>';
         else if (t.id === 'audit' && secKey === 'aud_tem') extra = '<button type="button" class="btn btn-xs btn-outline" onclick="pullAuditTemuanFromTilik()">Tarik Tilik</button>';
         else if (t.id === 'audit' && secKey === 'aud_rtm') extra = '<button type="button" class="btn btn-xs btn-outline" onclick="pullAuditRtmFromTemuan()">Tarik Temuan</button>';
         return buildSchemaBucketEditorHtml(d, 'specs', secKey, 'bab2', extra);
@@ -483,24 +457,22 @@ function buildStep1ProfilMandatoriHtml(t, d, pm) {
     return '' +
         '<div class="form-group"><label>Judul Laporan Tim</label><textarea rows="2" data-anc="anchor-kop" oninput="setTabField(\'judul\',this.value,\'anchor-kop\')">' + escapeHtml(d.judul) + '</textarea></div>' +
         '<div class="form-group"><label>Subjudul / Regulasi</label><input type="text" data-anc="anchor-kop" value="' + escapeHtml(d.subjudul) + '" oninput="setTabField(\'subjudul\',this.value,\'anchor-kop\')"></div>' +
-        '<div class="form-row">' +
-            '<div class="form-group"><label>Penanggung Jawab Tim</label><input type="text" data-anc="anchor-kop" value="' + escapeHtml(d.pj) + '" oninput="setTabField(\'pj\',this.value,\'anchor-kop\')"></div>' +
-            '<div class="form-group"><label>Tanggal Laporan</label><input type="date" data-anc="anchor-ttd" value="' + escapeHtml(d.tanggal) + '" oninput="setTabField(\'tanggal\',this.value,\'anchor-ttd\')"></div>' +
-        '</div>' +
+        '<div class="form-row"><div class="form-group"><label>Penanggung Jawab Tim</label><input type="text" data-anc="anchor-kop" value="' + escapeHtml(d.pj) + '" oninput="setTabField(\'pj\',this.value,\'anchor-kop\')"></div>' +
+            '<div class="form-group"><label>Tanggal Laporan</label><input type="date" data-anc="anchor-ttd" value="' + escapeHtml(d.tanggal) + '" oninput="setTabField(\'tanggal\',this.value,\'anchor-ttd\')"></div></div>' +
         '<div class="builder-item" style="background:#f0fdf4;border-color:#86efac;" data-anc="anchor-ringkasan">' +
             '<div class="section-head-inline"><label class="section-label" style="color:#065f46;"><i class="fa-solid fa-bolt"></i> Ringkasan Eksekutif (' + escapeHtml(pm.short) + ')</label>' +
-                '<div class="builder-actions"><button type="button" class="btn btn-xs btn-outline" onclick="setTabField(\'ringkasanNarasi\',\'\',\'anchor-ringkasan\',true)">Auto</button>' +
+                '<div class="builder-actions"><button type="button" class="btn btn-xs btn-outline" onclick="setPeriodRingkasan(\'\',true)">Auto</button>' +
                 '<button type="button" class="btn btn-xs btn-ai" onclick="runAiStageTask(\'ringkasan\',\'exec\')"><i class="fa-solid fa-sparkles"></i> AI</button></div></div>' +
-            '<textarea rows="2" data-anc="anchor-ringkasan" placeholder="Kosongkan agar otomatis mengikuti angka periode ' + escapeHtml(pm.short) + '..." oninput="setTabField(\'ringkasanNarasi\',this.value,\'anchor-ringkasan\')">' + escapeHtml(d.ringkasanNarasi || '') + '</textarea>' +
+            '<textarea rows="2" data-anc="anchor-ringkasan" placeholder="Kosongkan agar otomatis mengikuti angka periode ' + escapeHtml(pm.short) + '..." oninput="setPeriodRingkasan(this.value,false)">' + escapeHtml(getPeriodRingkasan(d, pm.key)) + '</textarea>' +
         '</div>' +
         '<div class="checkbox-stack"><div class="form-row">' +
             '<label class="check-option"><input type="checkbox"' + (o.showCover ? ' checked' : '') + ' onchange="setTabField(\'opts.showCover\',this.checked,\'anchor-cover\',true)"><span>Cover (' + escapeHtml(pm.short) + ')</span></label>' +
             '<label class="check-option"><input type="checkbox"' + (o.showKop ? ' checked' : '') + ' onchange="setTabField(\'opts.showKop\',this.checked,\'anchor-kop\',true)"><span>Kop Surat</span></label>' +
-            '<label class="check-option"><input type="checkbox"' + (o.showPengesahan ? ' checked' : '') + ' onchange="setTabField(\'opts.showPengesahan\',this.checked,\'anchor-pengesahan\',true)"><span>Lembar Pengesahan</span></label>' +
-            '<label class="check-option"><input type="checkbox"' + (o.showDaftarIsi ? ' checked' : '') + ' onchange="setTabField(\'opts.showDaftarIsi\',this.checked,\'anchor-toc\',true)"><span>Daftar Isi Otomatis</span></label>' +
+            '<label class="check-option"><input type="checkbox"' + (o.showPengesahan ? ' checked' : '') + ' onchange="setTabField(\'opts.showPengesahan\',this.checked,\'anchor-pengesahan\',true)"><span>Pengesahan</span></label>' +
+            '<label class="check-option"><input type="checkbox"' + (o.showDaftarIsi ? ' checked' : '') + ' onchange="setTabField(\'opts.showDaftarIsi\',this.checked,\'anchor-toc\',true)"><span>Daftar Isi</span></label>' +
             '<label class="check-option"><input type="checkbox"' + (o.showRingkasan !== false ? ' checked' : '') + ' onchange="setTabField(\'opts.showRingkasan\',this.checked,\'anchor-ringkasan\',true)"><span>Ringkasan Eksekutif</span></label>' +
-            '<label class="check-option"><input type="checkbox"' + (o.showTtdAkhir ? ' checked' : '') + ' onchange="setTabField(\'opts.showTtdAkhir\',this.checked,\'anchor-ttd\',true)"><span>Blok TTD Akhir</span></label>' +
-            '<label class="check-option"><input type="checkbox"' + (o.showTtdDinkes ? ' checked' : '') + ' onchange="setTabField(\'opts.showTtdDinkes\',this.checked,\'anchor-ttd\',true)"><span>TTD Kepala Dinas</span></label>' +
+            '<label class="check-option"><input type="checkbox"' + (o.showTtdAkhir ? ' checked' : '') + ' onchange="setTabField(\'opts.showTtdAkhir\',this.checked,\'anchor-ttd\',true)"><span>TTD Akhir</span></label>' +
+            '<label class="check-option"><input type="checkbox"' + (o.showTtdDinkes ? ' checked' : '') + ' onchange="setTabField(\'opts.showTtdDinkes\',this.checked,\'anchor-ttd\',true)"><span>TTD Kadinkes</span></label>' +
             '<label class="check-option"><input type="checkbox"' + (o.showFooter ? ' checked' : '') + ' onchange="setTabField(\'opts.showFooter\',this.checked,\'\',true)"><span>Footer Halaman</span></label>' +
         '</div></div>' +
 
@@ -514,7 +486,6 @@ function buildStep1ProfilMandatoriHtml(t, d, pm) {
         buildSchemaBucketEditorHtml(d, 'profilIndikator', 'profil_mutu', 'bab2', '') + mandHtml;
 }
 
-// --- LANGKAH 2: BAB III CAPAIAN BULANAN, REKAP TRIWULANAN (TERPISAH) & LAPORAN RUTIN AKTUAL ---
 function buildStep2BulananRutinHtml(t, d, pm) {
     var catOpts = ['INM', 'IMPP', 'IMPEL', 'TEKNIS'];
     var mvHtml = (d.monthlyRows || []).map(function (r, i) {
@@ -538,24 +509,23 @@ function buildStep2BulananRutinHtml(t, d, pm) {
     }).join('');
 
     return babHeaderBarHtml(d, 'bab3', 'BAB III: Capaian Bulanan, Rekap TW &amp; Laporan Rutin (' + escapeHtml(pm.short) + ')', 'landscape', 'bab3') +
-        aiStageBoxHtml('monitoring_bulanan', 'monev', 'AI Ekstrak Capaian Bulanan & Laporan Rutin (Support Upload .xlsx/.csv/.pdf)', 'Tempel data bulanan atau unggah file Excel rekap capaian tim...', true) +
+        aiStageBoxHtml('monitoring_bulanan', 'monev', 'AI Ekstrak Capaian Bulanan Sesuai Profil & Mandatori Bab II (.xlsx/.csv/.pdf)', 'Tempel data bulanan atau unggah file Excel rekap capaian tim...', true) +
         '<div class="builder-item" data-anc="monev-monthly">' +
-            '<div class="section-head-inline"><label class="section-label">1. Tabel Capaian Bulanan (Jan–Des) &mdash; Tabel TW Terpisah Otomatis</label>' +
+            '<div class="section-head-inline"><label class="section-label">1. Tabel Capaian Bulanan (Jan–Des) &mdash; Tabel TW Terpisah</label>' +
                 '<div class="builder-actions">' + subSecCtrlHtml(d, 'monev_monthly', 'landscape', 'monev-monthly', 'bab3') +
-                '<button type="button" class="btn btn-xs btn-outline" onclick="syncMonevFromProfil()">Tarik Profil</button>' +
+                '<button type="button" class="btn btn-xs btn-outline" onclick="onPullBab2ToBab3()" title="Tarik Profil Indikator & Mandatori Bab II (HVA/HRA/ICRA/FMEA/SKM) ke Bulanan & Rutin">Tarik Bab II</button>' +
                 '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addMonevRow()"><i class="fa-solid fa-plus"></i></button></div></div>' +
-            (mvHtml || '<small class="help-text">Belum ada indikator bulanan. Klik Tarik Profil atau +.</small>') +
+            (mvHtml || '<small class="help-text">Belum ada indikator bulanan. Klik Tarik Bab II atau +.</small>') +
             '<div class="form-row" style="margin-top:6px;">' +
                 '<label class="check-option"><input type="checkbox" data-anc="monev-chart"' + (d.showChart !== false ? ' checked' : '') + ' onchange="setTabField(\'showChart\',this.checked,\'monev-chart\',true)"><span>Tampilkan Grafik Tren ' + escapeHtml(pm.short) + '</span></label>' +
                 '<select data-anc="monev-chart" onchange="setTabField(\'chartType\',this.value,\'monev-chart\',true)"><option value="control"' + (d.chartType !== 'run' ? ' selected' : '') + '>Control Chart</option><option value="run"' + (d.chartType === 'run' ? ' selected' : '') + '>Run Chart</option></select>' +
             '</div>' +
         '</div>' +
-        '<div class="builder-item" style="background:#f8fafc;" data-anc="monev-tw-recap"><div class="section-head-inline"><label class="section-label">2. Pengaturan Tabel Rekap Triwulanan (Terpisah dari Bulanan)</label><div class="builder-actions">' + subSecCtrlHtml(d, 'monev_tw_recap', 'landscape', 'monev-tw-recap', 'bab3') + '</div></div><small class="help-text">Nilai TW I–IV, Rata-rata &amp; Status terhitung otomatis dari angka bulanan di atas.</small></div>' +
-        '<div class="rank1-info-banner" style="background:#eff6ff;border-color:#93c5fd;border-left-color:#2563eb;color:#1e3a8a;"><strong>3. Capaian &amp; Laporan Rutin Aktual ' + escapeHtml(t.short) + ' (' + (t.rutinSecs || []).length + ' tabel):</strong> Kolom triwulan otomatis menyesuaikan periode aktif (' + escapeHtml(pm.short) + ').</div>' +
+        '<div class="builder-item" style="background:#f8fafc;" data-anc="monev-tw-recap"><div class="section-head-inline"><label class="section-label">2. Pengaturan Tabel Rekap Triwulanan (Terpisah dari Bulanan)</label><div class="builder-actions">' + subSecCtrlHtml(d, 'monev_tw_recap', 'landscape', 'monev-tw-recap', 'bab3') + '</div></div><small class="help-text">Nilai TW I–IV, Rata-rata Kumulatif &amp; Status terhitung otomatis dari angka bulanan.</small></div>' +
+        '<div class="rank1-info-banner" style="background:#eff6ff;border-color:#93c5fd;border-left-color:#2563eb;color:#1e3a8a;"><strong>3. Capaian &amp; Laporan Rutin Aktual ' + escapeHtml(t.short) + ' (' + (t.rutinSecs || []).length + ' tabel):</strong> Selaras dengan Bab II &amp; periode aktif (' + escapeHtml(pm.short) + ').</div>' +
         rutinHtml;
 }
 
-// --- LANGKAH 3: BAB IV EVALUASI & RTL (TANPA "PDSA RINGKAS"), BAB V PENUTUP (PORTRAIT) & LAMPIRAN ---
 function buildStep3EvaluasiLampiranHtml(t, d, pm) {
     var twList = (d.triwulanEval && d.triwulanEval.length === 4) ? d.triwulanEval : (d.triwulanEval = createDefaultTriwulanEval(state.cfg.tahun));
     var r0 = (d.monthlyRows || [])[0], tw0 = r0 ? calcMonevTriwulan(r0, 'tahunan') : {}, twKs = ['tw1', 'tw2', 'tw3', 'tw4'];
@@ -572,8 +542,7 @@ function buildStep3EvaluasiLampiranHtml(t, d, pm) {
             '</div>' +
             '<div class="form-group" style="margin-bottom:4px;"><label>Hasil Monitoring &amp; Kesimpulan ' + ev.tw + '</label><textarea rows="2" data-anc="' + anc + '" oninput="updTwEval(' + i + ',\'kesimpulan\',this.value,false)">' + escapeHtml(ev.kesimpulan) + '</textarea></div>' +
             '<div class="form-group" style="margin-bottom:4px;"><label>Hambatan / Halangan Lapangan</label><textarea rows="2" data-anc="' + anc + '" oninput="updTwEval(' + i + ',\'hambatan\',this.value,false)">' + escapeHtml(ev.hambatan) + '</textarea></div>' +
-            '<div class="form-group" style="margin-bottom:0;"><label>Rencana Tindak Lanjut (RTL) / Cara Mengatasi</label><textarea rows="2" data-anc="' + anc + '" oninput="updTwEval(' + i + ',\'caraMengatasi\',this.value,false)">' + escapeHtml(ev.caraMengatasi) + '</textarea></div>' +
-        '</div>';
+            '<div class="form-group" style="margin-bottom:0;"><label>Rencana Tindak Lanjut (RTL) / Cara Mengatasi</label><textarea rows="2" data-anc="' + anc + '" oninput="updTwEval(' + i + ',\'caraMengatasi\',this.value,false)">' + escapeHtml(ev.caraMengatasi) + '</textarea></div></div>';
     }).join('');
 
     var rtlHtml = (d.pdsaRows || []).map(function (r, i) {
@@ -589,11 +558,15 @@ function buildStep3EvaluasiLampiranHtml(t, d, pm) {
             '<div class="form-row" style="margin-bottom:0;"><input type="text" data-anc="' + anc + '" placeholder="PJ" value="' + escapeHtml(r.pj) + '" oninput="updPdsaRow(' + i + ',\'pj\',this.value,false)"><input type="text" data-anc="' + anc + '" placeholder="Hasil Evaluasi" value="' + escapeHtml(r.evaluasi) + '" oninput="updPdsaRow(' + i + ',\'evaluasi\',this.value,false)"></div></div>';
     }).join('');
 
+    var pullBtnLbl = pm.prevLabel ? ('Tarik ' + pm.prevLabel) : 'Sinkron TW I';
+
     return babHeaderBarHtml(d, 'bab4', 'BAB IV: Evaluasi Monitoring &amp; Tindak Lanjut (' + escapeHtml(pm.short) + ')', 'landscape', 'bab4') +
-        aiStageBoxHtml('analisis_pdsa', 'pdsa', 'AI Penyusun Evaluasi Triwulanan, Hambatan, Kesimpulan, RTL & Rekomendasi SOP', 'Ceritakan hambatan yang muncul pada periode ' + pm.short + '...', false) +
-        '<div class="builder-item" style="background:#f0fdfa;border-color:#99f6e4;" data-anc="monev-tw"><div class="section-head-inline"><label class="section-label" style="color:#115e59;">1. Evaluasi Monitoring, Hambatan, Kesimpulan &amp; RTL (TW I–IV)</label><div class="builder-actions">' + subSecCtrlHtml(d, 'monev_tw', 'landscape', 'monev-tw', 'bab4') + '</div></div>' + twHtml + '</div>' +
-        '<div class="builder-item" data-anc="pdsa-sec"><div class="section-head-inline"><label class="section-label">2. Matriks Analisis Kesenjangan &amp; Tindak Lanjut (' + (d.pdsaRows || []).length + ')</label><div class="builder-actions">' + subSecCtrlHtml(d, 'pdsa_sec', 'landscape', 'pdsa-sec', 'bab4') +
-            '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addPdsaRow()"><i class="fa-solid fa-plus"></i> RTL</button></div></div>' + (rtlHtml || '<small class="help-text">Klik + RTL atau AI.</small>') + '</div>' +
+        aiStageBoxHtml('analisis_pdsa', 'pdsa', 'AI Penyusun Evaluasi Berjenjang (' + pm.short + '), Hambatan, Kesimpulan & RTL', 'Ceritakan hambatan spesifik di ' + pm.short + ' (AI otomatis menarik progres ' + (pm.prevLabel || 'TW I') + ')...', false) +
+        '<div class="builder-item" style="background:#f0fdfa;border-color:#99f6e4;" data-anc="monev-tw"><div class="section-head-inline"><label class="section-label" style="color:#115e59;">1. Evaluasi Monitoring, Hambatan, Kesimpulan &amp; RTL (TW I–IV)</label><div class="builder-actions">' +
+            '<button type="button" class="btn btn-xs btn-outline" onclick="onPullPrevQuartersActiveTab()">' + escapeHtml(pullBtnLbl) + '</button>' +
+            subSecCtrlHtml(d, 'monev_tw', 'landscape', 'monev-tw', 'bab4') + '</div></div>' + twHtml + '</div>' +
+        '<div class="builder-item" data-anc="pdsa-sec"><div class="section-head-inline"><label class="section-label">2. Matriks Analisis Kesenjangan &amp; RTL (' + (d.pdsaRows || []).length + ')</label><div class="builder-actions">' +
+            subSecCtrlHtml(d, 'pdsa_sec', 'landscape', 'pdsa-sec', 'bab4') + '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addPdsaRow()"><i class="fa-solid fa-plus"></i> RTL</button></div></div>' + (rtlHtml || '<small class="help-text">Klik ' + escapeHtml(pullBtnLbl) + ' atau + RTL.</small>') + '</div>' +
         babHeaderBarHtml(d, 'bab5', 'BAB V: Rekomendasi &amp; Penutup (Default Portrait)', 'portrait', 'bab5') +
         '<div class="form-group"><label>A. Rekomendasi Perbaikan / Revisi SOP &amp; Usulan RTM</label><textarea rows="3" data-anc="bab5" oninput="setTabField(\'rekomendasiSop\',this.value,\'bab5\')">' + escapeHtml(d.rekomendasiSop) + '</textarea></div>' +
         '<div class="form-group"><label>B. Penutup</label><textarea rows="3" data-anc="bab5" oninput="setTabField(\'penutup\',this.value,\'bab5\')">' + escapeHtml(d.penutup) + '</textarea></div>' +
@@ -601,42 +574,26 @@ function buildStep3EvaluasiLampiranHtml(t, d, pm) {
 }
 
 // ==========================================================================
-// 6. TAB 13: LAPORAN INDUK KETUA TIM MUTU (6 INM + IMPP + HASIL RTM I–IV)
+// 7. TAB 13: LAPORAN INDUK KETUA TIM MUTU (PERIODE SPESIFIK + TARIK 12 TIM)
 // ==========================================================================
 
 function pullAutoRtmRecords() {
-    if (!confirm('Tarik ulang seluruh Lampiran Hasil RTM (RTM I Awal Tahun & RTM TW II–IV) secara otomatis dari data terbaru 12 Tim Mutu?')) return;
     state.induk.rtmRecords = buildAutoRtmRecordsFromTabs();
     renderActiveTabEditor(); triggerPreviewRefresh('ind-rtm-lamp');
     showAiToast('Lampiran Hasil RTM I–IV berhasil ditarik otomatis dari 12 Tim Mutu.', 'success', 3000);
 }
-
-function addRtmItem(rIdx) {
-    var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (!rec) return;
-    rec.items.push({ tim: '', agenda: '', hasil: '', rtl: '', pj: '', auditNext: 'Pantau Berkala' });
-    renderActiveTabEditor(); triggerPreviewRefresh('ind-rtm-' + rIdx);
-}
-function removeRtmItem(rIdx, itIdx) {
-    var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (!rec) return;
-    rec.items.splice(itIdx, 1); renderActiveTabEditor(); triggerPreviewRefresh('ind-rtm-' + rIdx);
-}
-function updRtmMeta(rIdx, k, v) {
-    var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (rec) { rec[k] = v; schedulePreviewUpdate('ind-rtm-' + rIdx); }
-}
-function updRtmItem(rIdx, itIdx, k, v) {
-    var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (rec && rec.items[itIdx]) { rec.items[itIdx][k] = v; schedulePreviewUpdate('ind-rtm-' + rIdx); }
-}
+function addRtmItem(rIdx) { var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (!rec) return; rec.items.push({ tim: '', agenda: '', hasil: '', rtl: '', pj: '', auditNext: 'Pantau Berkala' }); renderActiveTabEditor(); triggerPreviewRefresh('ind-rtm-' + rIdx); }
+function removeRtmItem(rIdx, itIdx) { var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (!rec) return; rec.items.splice(itIdx, 1); renderActiveTabEditor(); triggerPreviewRefresh('ind-rtm-' + rIdx); }
+function updRtmMeta(rIdx, k, v) { var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (rec) { rec[k] = v; schedulePreviewUpdate('ind-rtm-' + rIdx); } }
+function updRtmItem(rIdx, itIdx, k, v) { var rec = state.induk.rtmRecords && state.induk.rtmRecords[rIdx]; if (rec && rec.items[itIdx]) { rec.items[itIdx][k] = v; schedulePreviewUpdate('ind-rtm-' + rIdx); } }
 
 function buildIndukEditorHtml(t, pm) {
-    var d = state.induk, o = d.opts || {}, inms = collectCumulativeInmRows(pm.key);
+    var d = state.induk, o = d.opts || {}, inms = collectCumulativeInmRows(pm.key), pNarr = getIndukNarrForPeriod(pm.key);
     if (!Array.isArray(d.rtmRecords) || !d.rtmRecords.length) d.rtmRecords = buildAutoRtmRecordsFromTabs();
 
-    var inmLiveHtml = '<div class="builder-item" style="background:#fffbeb;border-color:#fcd34d;" data-anc="ind-i2">' +
-        '<label class="section-label" style="color:#92400e;">Kumulatif Otomatis 6 [INM] — ' + escapeHtml(pm.short) + ' (PMK 30/2022)</label>' +
+    var inmLiveHtml = '<div class="builder-item" style="background:#fffbeb;border-color:#fcd34d;" data-anc="ind-i2"><label class="section-label" style="color:#92400e;">Kumulatif Otomatis 6 [INM] — ' + escapeHtml(pm.short) + ' (PMK 30/2022)</label>' +
         inms.map(function (x) {
-            return '<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.68rem;padding:2.5px 0;border-bottom:1px dashed #fde68a;">' +
-                '<span><strong>' + x.code + '</strong> (' + x.tim + '): ' + escapeHtml(x.nama.slice(0, 32)) + '</span>' +
-                '<span class="status-chip ' + (x.status === 'Tercapai' ? 'is-final' : 'is-tunda') + '">' + fmtOptVal(x.activeVal) + x.unit + ' / &ge;' + formatNumberID(x.target) + x.unit + '</span></div>';
+            return '<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.68rem;padding:2.5px 0;border-bottom:1px dashed #fde68a;"><span><strong>' + x.code + '</strong> (' + x.tim + '): ' + escapeHtml(x.nama.slice(0, 32)) + '</span><span class="status-chip ' + (x.status === 'Tercapai' ? 'is-final' : 'is-tunda') + '">' + fmtOptVal(x.activeVal) + x.unit + ' / &ge;' + formatNumberID(x.target) + x.unit + '</span></div>';
         }).join('') + '</div>';
 
     var imppMvHtml = (d.imppMonthly || []).map(function (r, i) {
@@ -662,18 +619,18 @@ function buildIndukEditorHtml(t, pm) {
                         '<input type="text" style="margin-bottom:3px;" placeholder="Agenda" value="' + escapeHtml(it.agenda) + '" oninput="updRtmItem(' + rIdx + ',' + itIdx + ',\'agenda\',this.value)">' +
                         '<input type="text" placeholder="Keputusan / RTL" value="' + escapeHtml(it.rtl) + '" oninput="updRtmItem(' + rIdx + ',' + itIdx + ',\'rtl\',this.value)"></div>';
                 }).join('') +
-                ((rec.items || []).length > 4 ? '<small class="help-text">+ ' + (rec.items.length - 4) + ' bahasan tim lainnya tampil penuh di pratinjau dokumen &amp; terbarui lewat tombol "Tarik 12 Tab".</small>' : '') +
-            '</div>';
+                ((rec.items || []).length > 4 ? '<small class="help-text">+ ' + (rec.items.length - 4) + ' bahasan tim lainnya tampil penuh di pratinjau &amp; terbarui via "Tarik 12 Tab".</small>' : '') + '</div>';
         }).join('') : '') + '</div>';
 
     return '<div class="card"><div class="card-header"><i class="fa-solid fa-layer-group"></i> 13. Laporan Induk Ketua Tim Mutu (' + escapeHtml(pm.short) + ')</div><div class="card-body">' +
-        '<div class="guide-card"><strong>Panduan Ketua Tim Mutu (' + escapeHtml(pm.short) + '):</strong> ' + escapeHtml(t.guide) + '</div>' +
-        aiStageBoxHtml('induk_consolidate', 'induk', 'AI Konsolidasi 12 Tim, 6 INM, IMPP & RTM (' + pm.short + ')', 'Opsional: tuliskan penekanan untuk RTM / Kepala Dinas...', false) +
+        '<div class="guide-card"><div><strong>Panduan Ketua Tim Mutu (' + escapeHtml(pm.short) + '):</strong> ' + escapeHtml(t.guide) + '</div>' +
+            '<div style="margin-top:6px;"><button type="button" class="btn btn-xs btn-primary" style="width:100%;" onclick="onSyncIndukAll()"><i class="fa-solid fa-arrows-rotate"></i> Tarik &amp; Sinkronkan 12 Tim ke Laporan Induk (' + escapeHtml(pm.short) + (pm.prevLabel ? (' + ' + pm.prevLabel) : '') + ')</button></div></div>' +
+        aiStageBoxHtml('induk_consolidate', 'induk', 'AI Konsolidasi 12 Tim, 6 INM, IMPP & RTM (' + pm.short + ')', 'Opsional: tuliskan arahan penekanan untuk RTM / Kepala Dinas...', false) +
         '<div class="form-group"><label>Judul Laporan Induk</label><textarea rows="2" data-anc="anchor-kop" oninput="setTabField(\'judul\',this.value,\'anchor-kop\')">' + escapeHtml(d.judul) + '</textarea></div>' +
         '<div class="form-group"><label>Subjudul</label><input type="text" data-anc="anchor-kop" value="' + escapeHtml(d.subjudul) + '" oninput="setTabField(\'subjudul\',this.value,\'anchor-kop\')"></div>' +
         '<div class="form-row"><div class="form-group"><label>Tanggal Laporan</label><input type="date" data-anc="anchor-ttd" value="' + escapeHtml(d.tanggal) + '" oninput="setTabField(\'tanggal\',this.value,\'anchor-ttd\')"></div><div class="form-group"><label>Penyusun</label><input type="text" data-anc="anchor-cover" value="' + escapeHtml(d.penyusun) + '" oninput="setTabField(\'penyusun\',this.value,\'anchor-cover\')"></div></div>' +
-        '<div class="builder-item" style="background:#f0fdf4;border-color:#86efac;" data-anc="anchor-ringkasan"><div class="section-head-inline"><label class="section-label" style="color:#065f46;">Ringkasan Eksekutif (' + escapeHtml(pm.short) + ')</label><div class="builder-actions"><button type="button" class="btn btn-xs btn-outline" onclick="setTabField(\'ringkasanNarasi\',\'\',\'anchor-ringkasan\',true)">Auto</button><button type="button" class="btn btn-xs btn-ai" onclick="runAiStageTask(\'ringkasan\',\'exec\')">AI</button></div></div>' +
-            '<textarea rows="2" data-anc="anchor-ringkasan" placeholder="Kosongkan untuk otomatis sesuai periode aktif..." oninput="setTabField(\'ringkasanNarasi\',this.value,\'anchor-ringkasan\')">' + escapeHtml(d.ringkasanNarasi || '') + '</textarea></div>' +
+        '<div class="builder-item" style="background:#f0fdf4;border-color:#86efac;" data-anc="anchor-ringkasan"><div class="section-head-inline"><label class="section-label" style="color:#065f46;">Ringkasan Eksekutif (' + escapeHtml(pm.short) + ')</label><div class="builder-actions"><button type="button" class="btn btn-xs btn-outline" onclick="setPeriodRingkasan(\'\',true)">Auto</button><button type="button" class="btn btn-xs btn-ai" onclick="runAiStageTask(\'ringkasan\',\'exec\')">AI</button></div></div>' +
+            '<textarea rows="2" data-anc="anchor-ringkasan" placeholder="Kosongkan untuk otomatis sesuai periode ' + escapeHtml(pm.short) + '..." oninput="setPeriodRingkasan(this.value,false)">' + escapeHtml(getPeriodRingkasan(d, pm.key)) + '</textarea></div>' +
         '<div class="checkbox-stack"><div class="form-row">' +
             '<label class="check-option"><input type="checkbox"' + (o.showCover ? ' checked' : '') + ' onchange="setTabField(\'opts.showCover\',this.checked,\'anchor-cover\',true)"><span>Cover (' + escapeHtml(pm.short) + ')</span></label>' +
             '<label class="check-option"><input type="checkbox"' + (o.showKop ? ' checked' : '') + ' onchange="setTabField(\'opts.showKop\',this.checked,\'anchor-kop\',true)"><span>Kop Surat</span></label>' +
@@ -691,36 +648,41 @@ function buildIndukEditorHtml(t, pm) {
         buildSchemaBucketEditorHtml(d, 'induk:imppSel', 'impp_sel', 'i3', '') +
         buildSchemaBucketEditorHtml(d, 'induk:imppProfil', 'profil_mutu', 'i3', '', 'Profil Indikator [IMPP] Terpilih') +
         '<div class="builder-item" data-anc="ind-impp-mv"><div class="section-head-inline"><label class="section-label">Capaian Bulanan &amp; TW [IMPP] (' + escapeHtml(pm.short) + ')</label><div class="builder-actions">' + subSecCtrlHtml(d, 'i_impp_mv', 'landscape', 'ind-impp-mv', 'i3') + '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addIndukImppMv()"><i class="fa-solid fa-plus"></i></button></div></div>' + imppMvHtml + '</div>' +
-        babHeaderBarHtml(d, 'i4', 'Bab IV. Monitoring &amp; Evaluasi Terpisah per Kelompok Mutu + RTL', 'landscape', 'ind-i4') +
-        babHeaderBarHtml(d, 'i5', 'Bab V. Analisis ILP, Rekomendasi RTM &amp; Penutup (Default Portrait)', 'portrait', 'ind-i5') +
-        '<div class="form-group"><label>A. Analisis Lintas 5 Klaster ILP</label><textarea rows="3" data-anc="ind-i5" oninput="setTabField(\'analisisIlp\',this.value,\'ind-i5\')">' + escapeHtml(d.analisisIlp) + '</textarea></div>' +
-        '<div class="form-group"><label>B. Evaluasi Periode (' + escapeHtml(pm.short) + ')</label><textarea rows="3" data-anc="ind-i5" oninput="setTabField(\'evaluasiPeriode\',this.value,\'ind-i5\')">' + escapeHtml(d.evaluasiPeriode) + '</textarea></div>' +
-        '<div class="form-group"><label>C. Rekomendasi &amp; Tindak Lanjut RTM</label><textarea rows="3" data-anc="ind-i5" oninput="setTabField(\'rekomendasiRtm\',this.value,\'ind-i5\')">' + escapeHtml(d.rekomendasiRtm) + '</textarea></div>' +
+        babHeaderBarHtml(d, 'i4', 'Bab IV. Monitoring &amp; Evaluasi Terpisah 10 Kelompok Mutu', 'landscape', 'ind-i4') +
+        babHeaderBarHtml(d, 'i5', 'Bab V. Analisis ILP, Rekomendasi RTM &amp; Penutup (' + escapeHtml(pm.short) + ')', 'portrait', 'ind-i5') +
+        '<div class="form-group"><label>A. Analisis Lintas 5 Klaster ILP (' + escapeHtml(pm.short) + ')</label><textarea rows="3" data-anc="ind-i5" oninput="setIndukPeriodField(\'analisisIlp\',this.value,\'ind-i5\')">' + escapeHtml(pNarr.analisisIlp || '') + '</textarea></div>' +
+        '<div class="form-group"><label>B. Evaluasi Periode (' + escapeHtml(pm.short) + ')</label><textarea rows="3" data-anc="ind-i5" oninput="setIndukPeriodField(\'evaluasiPeriode\',this.value,\'ind-i5\')">' + escapeHtml(pNarr.evaluasiPeriode || '') + '</textarea></div>' +
+        '<div class="form-group"><label>C. Rekomendasi &amp; Tindak Lanjut RTM (' + escapeHtml(pm.short) + ')</label><textarea rows="3" data-anc="ind-i5" oninput="setIndukPeriodField(\'rekomendasiRtm\',this.value,\'ind-i5\')">' + escapeHtml(pNarr.rekomendasiRtm || '') + '</textarea></div>' +
         '<div class="form-group"><label>D. Penutup</label><textarea rows="2" data-anc="ind-i5" oninput="setTabField(\'penutup\',this.value,\'ind-i5\')">' + escapeHtml(d.penutup) + '</textarea></div>' +
         rtmEditorHtml + buildLampiransEditorHtml(d, 'ilamp') +
         '<button type="button" class="btn btn-success" onclick="printDocument()"><i class="fa-solid fa-print"></i> Cetak / Ekspor PDF (Laporan Induk — ' + escapeHtml(pm.short) + ')</button></div></div>';
 }
 
 // ==========================================================================
-// 7. EDITOR MULTI-LAMPIRAN INSTRUMEN & AKSI CRUD
+// 8. EDITOR MULTI-LAMPIRAN + TOMBOL SINKRON BAB II–IV & AI SESUAIKAN PER LAMPIRAN
 // ==========================================================================
 
 function resetTeamInstrLampirans() {
     var t = getTabDef(currentTabId);
-    if (!confirm('Muat ulang seluruh Lampiran Instrumen Pengukuran Akreditasi baku untuk ' + t.short + '?')) return;
+    if (!confirm('Muat ulang seluruh Lampiran Instrumen Pengukuran Akreditasi baku untuk ' + t.short + ' dan sinkronkan dengan Bab II–IV?')) return;
     getActiveDocObj().lampirans = buildTeamInstrumentLampirans(currentTabId, state.cfg.tahun);
+    syncLampiranFromBab1to4(currentTabId);
     renderActiveTabEditor(); triggerPreviewRefresh(currentTabId === 'induk' ? 'ilamp-0' : 'lamp-0');
 }
 
 function buildLampiransEditorHtml(docObj, anchorPfx) {
     var lamps = docObj.lampirans || [];
     var html = '<hr class="divider"><div class="section-head-inline"><label class="section-label"><i class="fa-solid fa-paperclip"></i> Lampiran Instrumen Pengukuran (' + lamps.length + ')</label>' +
-        '<div class="builder-actions"><button type="button" class="btn btn-xs btn-outline" onclick="resetTeamInstrLampirans()">Instrumen Baku</button>' +
-        '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addLampiranItem()"><i class="fa-solid fa-plus"></i> Lampiran</button></div></div>';
+        '<div class="builder-actions">' +
+            '<button type="button" class="btn btn-xs btn-outline" onclick="onSyncLampiransFromBabs()" title="Tarik data aktual Bab II–IV ke dalam Lampiran">Tarik Bab II–IV</button>' +
+            '<button type="button" class="btn btn-xs btn-ghost" onclick="resetTeamInstrLampirans()">Baku</button>' +
+            '<button type="button" class="btn btn-xs btn-primary" style="width:auto;" onclick="addLampiranItem()"><i class="fa-solid fa-plus"></i></button>' +
+        '</div></div>';
 
     lamps.forEach(function (lp, i) {
         var or = normalizeOrientation(lp.orientation || 'landscape'), anc = anchorPfx + '-' + i;
         html += '<div class="builder-item" data-anc="' + anc + '"><div class="builder-item-header"><span>LAMPIRAN ' + (lamps.length === 1 ? '' : getRoman(i)) + '</span><div class="builder-actions">' +
+            '<button type="button" class="btn btn-xs btn-ai" onclick="runAiStageTask(\'lampiran_sync:' + i + '\',\'lamp_' + i + '\')" title="AI menyesuaikan isi lampiran ini agar 100% sinkron dengan Bab II–IV & periode aktif"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Sesuaikan</button>' +
             breakToggleHtml(docObj, anc, true, anc) +
             '<select class="orient-select' + (or === 'landscape' ? ' is-land' : '') + '" data-anc="' + anc + '" onchange="updLampField(' + i + ',\'orientation\',this.value,true)"><option value="portrait"' + (or === 'portrait' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (or === 'landscape' ? ' selected' : '') + '>Landscape</option></select>' +
             '<button type="button" class="btn btn-xs btn-danger" onclick="removeLampiranItem(' + i + ')"><i class="fa-solid fa-trash"></i></button></div></div>' +
@@ -746,12 +708,13 @@ function buildLampiransEditorHtml(docObj, anchorPfx) {
     return html;
 }
 
+// AKSI AUDIT INTERNAL & CRUD BULANAN/EVALUASI/LAMPIRAN
 function pullAutoAuditPlan() {
-    var d = state.tabs.audit; if (!d) return;
-    if (!confirm('Tarik otomatis Rencana Audit Internal dari seluruh Tim?\n(Wajib: 6 INM, IMPP, PPI + Prioritas: IMPEL & program teknis beserta SOP terkait)')) return;
-    d.specs.aud_rnc = buildAutoAuditPlanFromTabs();
+    var d = state.tabs.audit, pm = getPeriodMeta(); if (!d) return;
+    d.specs.aud_rnc = buildAutoAuditPlanFromTabs(pm.key);
+    syncLampiranFromBab1to4('audit');
     renderActiveTabEditor(); triggerPreviewRefresh('sec-aud_rnc');
-    showAiToast('Berhasil menarik ' + d.specs.aud_rnc.length + ' objek audit (INM, IMPP, PPI, IMPEL & Teknis).', 'success', 3000);
+    showAiToast('Berhasil menarik ' + d.specs.aud_rnc.length + ' objek audit SOP dari 12 Tim sesuai ' + pm.short + ' & menyinkronkan Lampiran.', 'success', 3200);
 }
 function pullAuditTemuanFromTilik() {
     var d = state.tabs.audit; if (!d) return;
@@ -768,20 +731,10 @@ function pullAuditRtmFromTemuan() {
     d.specs.aud_rtm.push({ id: nextUid('rm'), ag: 'Tindak Lanjut ' + d.specs.aud_tem.length + ' Temuan Audit SOP (' + openCnt + ' Open)', anl: d.specs.aud_tem.map(function (x, i) { return (i + 1) + '. [' + x.kat + '] ' + x.unit + ': ' + x.tem; }).join('\n').slice(0, 320), kep: 'Wajibkan penutupan seluruh LKS <= 30 hari & verifikasi kepatuhan SOP', pj: 'Ketua Tim Mutu & PJ Auditee', tgt: '30 Hari Kerja', st: 'Proses' });
     renderActiveTabEditor(); triggerPreviewRefresh('sec-aud_rtm');
 }
-
-function syncMonevFromProfil() {
-    var d = state.tabs[currentTabId], src = (d.profilIndikator || []).concat(d.specs.inm_tim || []);
-    if (!src.length) { alert('Isi Profil Indikator di Langkah 1 terlebih dahulu.'); return; }
-    d.monthlyRows = src.map(function (x) {
-        var cat = inferIndicatorCategory(x, currentTabId);
-        return { id: nextUid('mv'), cat: cat, inmCode: x.kode || '', nama: x.judul || '', target: parseNumericVal(String(x.target || '').replace(/[^\d.,]/g, '')) || 100, unit: (x.judul || '').indexOf('SKM') >= 0 ? '' : '%', months: new Array(12).fill('') };
-    });
-    renderActiveTabEditor(); triggerPreviewRefresh('monev-monthly');
-}
 function addMonevRow() { var d = state.tabs[currentTabId], defC = (currentTabId.indexOf('klaster') === 0 || currentTabId === 'lintas') ? 'IMPEL' : 'TEKNIS'; d.monthlyRows.push({ id: nextUid('mv'), cat: defC, nama: '', target: 100, unit: '%', months: new Array(12).fill('') }); renderActiveTabEditor(); triggerPreviewRefresh('monev-row-' + (d.monthlyRows.length - 1)); }
 function removeMonevRow(i) { state.tabs[currentTabId].monthlyRows.splice(i, 1); renderActiveTabEditor(); triggerPreviewRefresh('monev-monthly'); }
 function updMonevRowMeta(i, k, v, re) { state.tabs[currentTabId].monthlyRows[i][k] = v; if (re) { renderActiveTabEditor(); triggerPreviewRefresh('monev-row-' + i); } else schedulePreviewUpdate('monev-row-' + i); }
-function updMonevMonth(ri, mi, v) { state.tabs[currentTabId].monthlyRows[ri].months[mi] = v === '' ? '' : (parseFloat(v) || 0); renderActiveTabEditor(); triggerPreviewRefresh('monev-row-' + ri); }
+function updMonevMonth(ri, mi, v) { state.tabs[currentTabId].monthlyRows[ri].months[mi] = v === '' ? '' : (parseFloat(v) || 0); syncRutinFromBab2AndMonthly(currentTabId); renderActiveTabEditor(); triggerPreviewRefresh('monev-row-' + ri); }
 function updTwEval(i, k, v, re) { state.tabs[currentTabId].triwulanEval[i][k] = v; if (re) { renderActiveTabEditor(); triggerPreviewRefresh('monev-tw-' + i); } else schedulePreviewUpdate('monev-tw-' + i); }
 function addPdsaRow() { var d = state.tabs[currentTabId], pm = getPeriodMeta(); d.pdsaRows.push({ id: nextUid('pd'), periode: pm.short, indikator: '', capaianVsTarget: '', penyebab: '', rtl: '', pj: d.pj, evaluasi: '', status: 'Proses' }); renderActiveTabEditor(); triggerPreviewRefresh('pdsa-row-' + (d.pdsaRows.length - 1)); }
 function removePdsaRow(i) { state.tabs[currentTabId].pdsaRows.splice(i, 1); renderActiveTabEditor(); triggerPreviewRefresh('pdsa-sec'); }
