@@ -1,10 +1,9 @@
 // ==========================================================================
-// GENERATOR MUTU PUSKESMAS PRO v3.0 by Anwar Hidayat
+// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.0 by Anwar Hidayat
 // FILE 1/8 JS: js/mutu-core.js
-// Berisi: 13 Tab Tim Mutu (12 Tim + Induk Ketua Mutu), 2 Sumber Masalah,
-//         Skema Mandatori & Laporan Rutin Tiap Tim, Evaluasi TW I–IV,
-//         Agregator Otomatis 6 INM & Auto-Pull Audit Internal Berbasis SOP,
-//         Default Portrait & Kontrol Sambung/Pisah Halaman per Sub-Bab/Tabel
+// Fokus: Pemenuhan Indikator, Instrumen & Standar Akreditasi FKTP (13 Tab)
+//        + 4 Periode Laporan Lengkap Mandiri (TW I, TW II, TW III, Tahunan)
+//        + Alur 3 Langkah Ringkas (Profil/Mandatori -> Bulanan/Rutin -> PDSA)
 // ==========================================================================
 
 var AI_INTERNAL_CONFIG = {
@@ -40,6 +39,13 @@ var MONTH_FULL = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 
+var REPORT_PERIODS = {
+    tw1:     { key: 'tw1',     short: 'TW I',           docTag: 'TRIWULAN I',               label: 'Triwulan I (Januari – Maret)',               months: [0, 1, 2],                         twCount: 1, twKey: 'tw1' },
+    tw2:     { key: 'tw2',     short: 'TW II',          docTag: 'TRIWULAN II (SEMESTER I)', label: 'Triwulan II / Semester I (Januari – Juni)',  months: [0, 1, 2, 3, 4, 5],                twCount: 2, twKey: 'tw2' },
+    tw3:     { key: 'tw3',     short: 'TW III',         docTag: 'TRIWULAN III',             label: 'Triwulan III (Januari – September)',         months: [0, 1, 2, 3, 4, 5, 6, 7, 8],       twCount: 3, twKey: 'tw3' },
+    tahunan: { key: 'tahunan', short: 'Tahunan (TW IV)',docTag: 'TAHUNAN (TRIWULAN IV)',    label: 'Tahunan / Triwulan IV (Januari – Desember)', months: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], twCount: 4, twKey: 'tw4' }
+};
+
 var PIMPINAN_JABATAN_PRESETS = [
     'Kepala Puskesmas', 'Direktur Rumah Sakit', 'Pimpinan', 'Atasan', 'Kepala Klinik', 'Kepala Bidang'
 ];
@@ -51,37 +57,6 @@ var KLASTER_ILP = [
     'Klaster 4: Penanggulangan Penyakit Menular & Kesling',
     'Lintas Klaster (IGD, Rawat Inap, Farmasi & Lab)'
 ];
-
-var SUMBER_MASALAH_OPTS = [
-    'Laporan Capaian Mutu / INM / IMPEL',
-    'Instrumen Mandatori Tim (ICRA/HVA/HRA/FMEA/SKM/IKP)',
-    'Audit Internal & Tindak Lanjut RTM',
-    'Keluhan / Pengaduan Pelanggan',
-    'PKP / SPM / Lokmin Bulanan',
-    'Regulasi / Kebijakan Baru'
-];
-
-var FISHBONE_CATS = ['Man', 'Method', 'Material', 'Machine', 'Money', 'Environment'];
-var FISHBONE_CODE_PREFIX = { Man: 'MN', Method: 'MT', Material: 'MR', Machine: 'MC', Money: 'MY', Environment: 'EN' };
-
-var PQCDSME_DEFS = [
-    { kode: 'P', nama: 'Productivity (Produktivitas)' },
-    { kode: 'Q', nama: 'Quality (Kualitas / Mutu)' },
-    { kode: 'C', nama: 'Cost (Biaya / Efisiensi)' },
-    { kode: 'D', nama: 'Delivery (Ketepatan Layanan)' },
-    { kode: 'S', nama: 'Safety (Keselamatan)' },
-    { kode: 'M', nama: 'Morale (Moral / Semangat Kerja)' },
-    { kode: 'E', nama: 'Environment (Lingkungan)' }
-];
-
-var PQCDSME_RELEVANSI_OPTS = ['Fokus Utama', 'Terkait Langsung', 'Dampak Tidak Langsung'];
-var TIMELINE_STATUS_OPTS = ['Tepat Waktu', 'Lebih Cepat', 'Bergeser / Mundur', 'Dalam Proses'];
-var SDCA_DOC_TYPES = ['SK & SOP Baru', 'SOP Baru', 'Perubahan / Revisi SOP', 'SK Kebijakan & Panduan'];
-var SDCA_STATUS_OPTS = ['Ditetapkan', 'Disosialisasikan & Diterapkan', 'Dalam Proses Finalisasi'];
-var VERIF_KESIMPULAN_OPTS = {
-    lapangan: ['Terbukti di Lapangan', 'Tidak Terbukti'],
-    korelasi: ['Ada Korelasi', 'Tidak Ada Korelasi']
-};
 
 // 6 INM MANDATORI PMK 30/2022 TERPETA KE TIM PEMILIK MASING-MASING
 var INM_OWNER_MAP = [
@@ -108,35 +83,26 @@ var SKM_BAKU = [
     ['U7', 'Perilaku Pelaksana'], ['U8', 'Penanganan Pengaduan, Saran & Masukan'], ['U9', 'Sarana & Prasarana']
 ];
 
-// ==========================================================================
-// DEFINISI 13 TAB: 12 TIM PELAKSANA + TAB 13 LAPORAN INDUK KETUA TIM MUTU
-// - Sumber Masalah: (1) Temuan/Gap Laporan & (2) Mandatori Tiap Tim
-// - INM melekat di Tim pemilik (K2, K4, PPI, KP, SKM); kumulatif di Induk
-// - IMPP ditetapkan & dikelola di Tab 13 Laporan Induk Ketua Tim Mutu
-// ==========================================================================
-
 var MUTU_TABS = [
-    { id: 'klaster1', no: 1,  short: 'Klaster 1',   nama: 'Tim Mutu Klaster 1 (Manajemen)',                  reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Klaster 1 (Manajemen)',       inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'] },
-    { id: 'klaster2', no: 2,  short: 'Klaster 2',   nama: 'Tim Mutu Klaster 2 (Ibu, Anak & Remaja)',         reg: 'Permenkes 19/2024 (ILP) & Permenkes 30/2022 (INM ANC)',   pj: 'PJ Mutu Klaster 2 (Ibu/Anak/Remaja)', inmCodes: ['INM5'],         mandSecs: ['impel_ilp', 'inm_tim'],                       rutinSecs: ['rutin_klaster'] },
-    { id: 'klaster3', no: 3,  short: 'Klaster 3',   nama: 'Tim Mutu Klaster 3 (Usia Dewasa & Lansia)',       reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Klaster 3 (Dewasa/Lansia)',   inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'] },
-    { id: 'klaster4', no: 4,  short: 'Klaster 4',   nama: 'Tim Mutu Klaster 4 (P2M & Kesling)',              reg: 'Permenkes 19/2024 (ILP) & Permenkes 30/2022 (INM TB SO)', pj: 'PJ Mutu Klaster 4 (P2M & Kesling)',   inmCodes: ['INM4'],         mandSecs: ['impel_ilp', 'inm_tim'],                       rutinSecs: ['rutin_klaster'] },
-    { id: 'lintas',   no: 5,  short: 'Lintas Kl.',  nama: 'Tim Mutu Lintas Klaster (IGD/Ranap/Farmasi/Lab)', reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Lintas Klaster',              inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'] },
-    { id: 'ppi',      no: 6,  short: 'Tim PPI',     nama: 'Tim PPI (3 ICRA, INM Hand Hygiene/APD & HAIs)',   reg: 'Permenkes 27/2017 (PPI) & Permenkes 30/2022 (INM)',       pj: 'Koordinator / Tim PPI',               inmCodes: ['INM1', 'INM2'], mandSecs: ['inm_tim', 'icra_prg', 'icra_kon', 'icra_out'], rutinSecs: ['rutin_ppi_hais', 'rutin_ppi_audit', 'rutin_ppi_pajanan', 'rutin_ppi_diklat', 'rutin_ppi_klb'] },
-    { id: 'kp',       no: 7,  short: 'Tim KP',      nama: 'Tim Keselamatan Pasien (7 Std, 7 Lkg, 6 SKP & IKP)', reg: 'Permenkes 11/2017 (KP) & Permenkes 30/2022 (INM SKP 1)', pj: 'Koordinator Keselamatan Pasien',    inmCodes: ['INM3'],         mandSecs: ['inm_tim', 'kp_std', 'kp_skp', 'kp_ikp', 'kp_bud'], rutinSecs: ['rutin_kp_skp', 'rutin_kp_edukasi', 'rutin_kp_budaya'] },
-    { id: 'mfk',      no: 8,  short: 'Tim MFK',     nama: 'Tim MFK (HVA Kaiser & 7 Indikator Utama MFK)',    reg: 'Standar Akreditasi MFK (KMK 165/2023) & Kaiser HVA',      pj: 'Koordinator MFK Puskesmas',           inmCodes: [],               mandSecs: ['mfk_hva'],                                    rutinSecs: ['rutin_mfk_inspeksi', 'rutin_mfk_7ind'] },
-    { id: 'k3',       no: 9,  short: 'Tim K3',      nama: 'Tim K3 (HRA & 11 Indikator K3 Fasyankes)',        reg: 'Permenkes No. 52 Tahun 2018 tentang K3 Fasyankes',        pj: 'Koordinator K3 Puskesmas',            inmCodes: [],               mandSecs: ['k3_hra'],                                     rutinSecs: ['rutin_k3_inspeksi', 'rutin_k3_sehat', 'rutin_k3_insiden', 'rutin_k3_11ind'] },
-    { id: 'manrisk',  no: 10, short: 'Tim ManRisk', nama: 'Tim Manajemen Risiko (Profil Risiko & FMEA)',     reg: 'Permenkes No. 25/2019 & ISO 31000',                       pj: 'Koordinator Manajemen Risiko',        inmCodes: [],               mandSecs: ['mr_reg', 'mr_fmea'],                          rutinSecs: ['rutin_mr_reaktif', 'rutin_mr_mitigasi', 'rutin_mr_fmea'] },
-    { id: 'skm',      no: 11, short: 'Tim SKM',     nama: 'Tim SKM & Pengaduan (9 Unsur & INM Kepuasan)',    reg: 'PermenPANRB 14/2017 (SKM) & Permenkes 30/2022 (INM)',     pj: 'PJ Survei SKM & Pengaduan',           inmCodes: ['INM6'],         mandSecs: ['inm_tim', 'skm_9', 'keluhan'],                rutinSecs: ['rutin_skm_aduan'] },
-    { id: 'audit',    no: 12, short: 'Audit Int.',  nama: 'Tim Audit Internal & Tindak Lanjut RTM',          reg: 'Permenkes 34/2022 & Pedoman Audit Internal FKTP',         pj: 'Ketua Tim Audit Internal',            inmCodes: [],               mandSecs: ['aud_rnc', 'aud_til', 'aud_tem', 'aud_rtm'],   rutinSecs: ['rutin_audit_progres'] },
-    { id: 'induk',    no: 13, short: 'Lap. Induk',  nama: 'Laporan Induk Ketua Tim Mutu (IMPP & 6 INM)',     reg: 'Integrasi 12 Tim Mutu, Penetapan IMPP & Kumulatif 6 INM', pj: 'Ketua Tim Mutu Puskesmas',            inmCodes: [],               mandSecs: [], rutinSecs: [], isInduk: true }
+    { id: 'klaster1', no: 1,  short: 'Klaster 1',   nama: 'Tim Mutu Klaster 1 (Manajemen)',                  reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Klaster 1 (Manajemen)',       inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'], guide: 'Isi Profil IMPEL Klaster 1, masukkan capaian bulanan (Jan–Des), lalu catat kendala & RTL PDSA tiap triwulan.' },
+    { id: 'klaster2', no: 2,  short: 'Klaster 2',   nama: 'Tim Mutu Klaster 2 (Ibu, Anak & Remaja)',         reg: 'Permenkes 19/2024 (ILP) & Permenkes 30/2022 (INM ANC)',   pj: 'PJ Mutu Klaster 2 (Ibu/Anak/Remaja)', inmCodes: ['INM5'],         mandSecs: ['impel_ilp', 'inm_tim'],                       rutinSecs: ['rutin_klaster'], guide: 'Kelola IMPEL Klaster 2 + INM 5 (ANC Standar). Data bulanan INM 5 otomatis tertarik ke Laporan Induk Ketua Mutu.' },
+    { id: 'klaster3', no: 3,  short: 'Klaster 3',   nama: 'Tim Mutu Klaster 3 (Usia Dewasa & Lansia)',       reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Klaster 3 (Dewasa/Lansia)',   inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'], guide: 'Kelola IMPEL PTM, Lansia & Keswa Klaster 3, input capaian bulanan, dan catat RTL pengendalian hambatan per triwulan.' },
+    { id: 'klaster4', no: 4,  short: 'Klaster 4',   nama: 'Tim Mutu Klaster 4 (P2M & Kesling)',              reg: 'Permenkes 19/2024 (ILP) & Permenkes 30/2022 (INM TB SO)', pj: 'PJ Mutu Klaster 4 (P2M & Kesling)',   inmCodes: ['INM4'],         mandSecs: ['impel_ilp', 'inm_tim'],                       rutinSecs: ['rutin_klaster'], guide: 'Kelola IMPEL Klaster 4 + INM 4 (TB SO). Capaian bulanan TB SO otomatis masuk rekap 6 INM di Laporan Induk.' },
+    { id: 'lintas',   no: 5,  short: 'Lintas Kl.',  nama: 'Tim Mutu Lintas Klaster (IGD/Ranap/Farmasi/Lab)', reg: 'Permenkes No. 19 Tahun 2024 tentang ILP',                 pj: 'PJ Mutu Lintas Klaster',              inmCodes: [],               mandSecs: ['impel_ilp'],                                  rutinSecs: ['rutin_klaster'], guide: 'Pantau IMPEL IGD, Rawat Inap, Farmasi, Lab & Kelengkapan RME (selaras IMPP), lalu catat evaluasi & RTL tiap triwulan.' },
+    { id: 'ppi',      no: 6,  short: 'Tim PPI',     nama: 'Tim PPI (3 ICRA, INM Hand Hygiene/APD & HAIs)',   reg: 'Permenkes 27/2017 (PPI) & Permenkes 30/2022 (INM)',       pj: 'Koordinator / Tim PPI',               inmCodes: ['INM1', 'INM2'], mandSecs: ['inm_tim', 'icra_prg', 'icra_kon', 'icra_out'], rutinSecs: ['rutin_ppi_hais', 'rutin_ppi_audit', 'rutin_ppi_pajanan', 'rutin_ppi_diklat', 'rutin_ppi_klb'], guide: 'Lengkapi 3 ICRA awal tahun, input bulanan INM 1 (Cuci Tangan) & INM 2 (APD), serta 5 laporan rutin PPI (HAIs, Audit, Pajanan, Diklat, KLB).' },
+    { id: 'kp',       no: 7,  short: 'Tim KP',      nama: 'Tim Keselamatan Pasien (7 Std, 7 Lkg, 6 SKP & IKP)', reg: 'Permenkes 11/2017 (KP) & Permenkes 30/2022 (INM SKP 1)', pj: 'Koordinator Keselamatan Pasien',    inmCodes: ['INM3'],         mandSecs: ['inm_tim', 'kp_std', 'kp_skp', 'kp_ikp', 'kp_bud'], rutinSecs: ['rutin_kp_skp', 'rutin_kp_edukasi', 'rutin_kp_budaya'], guide: 'Lengkapi 7 Standar, 7 Langkah, 6 SKP, Register IKP & Budaya KP (1x/thn). Data INM 3 (Identifikasi Pasien) otomatis naik ke Induk.' },
+    { id: 'mfk',      no: 8,  short: 'Tim MFK',     nama: 'Tim MFK (HVA Kaiser & 7 Indikator Utama MFK)',    reg: 'Standar Akreditasi MFK (KMK 165/2023) & Kaiser HVA',      pj: 'Koordinator MFK Puskesmas',           inmCodes: [],               mandSecs: ['mfk_hva'],                                    rutinSecs: ['rutin_mfk_inspeksi', 'rutin_mfk_7ind'], guide: 'Susun HVA Kaiser awal tahun (4 dimensi bahaya), isi inspeksi keselamatan fasilitas & 7 Indikator Utama MFK bulanan/triwulanan.' },
+    { id: 'k3',       no: 9,  short: 'Tim K3',      nama: 'Tim K3 (HRA & 11 Indikator K3 Fasyankes)',        reg: 'Permenkes No. 52 Tahun 2018 tentang K3 Fasyankes',        pj: 'Koordinator K3 Puskesmas',            inmCodes: [],               mandSecs: ['k3_hra'],                                     rutinSecs: ['rutin_k3_inspeksi', 'rutin_k3_sehat', 'rutin_k3_insiden', 'rutin_k3_11ind'], guide: 'Susun HRA (5 kategori bahaya) awal tahun, isi Inspeksi K3, MCU/Kebugaran, Insiden KAK/PAK/Near Miss, serta 11 Indikator K3.' },
+    { id: 'manrisk',  no: 10, short: 'Tim ManRisk', nama: 'Tim Manajemen Risiko (Profil Risiko & FMEA)',     reg: 'Permenkes No. 25/2019 & ISO 31000',                       pj: 'Koordinator Manajemen Risiko',        inmCodes: [],               mandSecs: ['mr_reg', 'mr_fmea'],                          rutinSecs: ['rutin_mr_reaktif', 'rutin_mr_mitigasi', 'rutin_mr_fmea'], guide: 'Susun Register–Profil Risiko & FMEA awal tahun, lalu laporkan Investigasi Risiko Reaktif, progres mitigasi & pemantauan RPN FMEA.' },
+    { id: 'skm',      no: 11, short: 'Tim SKM',     nama: 'Tim SKM & Pengaduan (9 Unsur & INM Kepuasan)',    reg: 'PermenPANRB 14/2017 (SKM) & Permenkes 30/2022 (INM)',     pj: 'PJ Survei SKM & Pengaduan',           inmCodes: ['INM6'],         mandSecs: ['inm_tim', 'skm_9', 'keluhan'],                rutinSecs: ['rutin_skm_aduan'], guide: 'Isi hasil Survei SKM 9 Unsur (auto-IKM) & Register Keluhan ber-SLA. Nilai INM 6 otomatis tertarik ke Laporan Induk Ketua Mutu.' },
+    { id: 'audit',    no: 12, short: 'Audit Int.',  nama: 'Tim Audit Internal & Tindak Lanjut RTM',          reg: 'Permenkes 34/2022 & Pedoman Audit Internal FKTP',         pj: 'Ketua Tim Audit Internal',            inmCodes: [],               mandSecs: ['aud_rnc', 'aud_til', 'aud_tem', 'aud_rtm'],   rutinSecs: ['rutin_audit_progres'], guide: 'Klik "Tarik Indikator" untuk menarik objek wajib (INM, IMPP, PPI) & prioritas beserta SOP -> isi Daftar Tilik SOP -> tarik Temuan LKS & RTM.' },
+    { id: 'induk',    no: 13, short: 'Lap. Induk',  nama: 'Laporan Induk Ketua Tim Mutu (IMPP & 6 INM)',     reg: 'Konsolidasi 12 Tim Mutu, Penetapan IMPP & Kumulatif 6 INM', pj: 'Ketua Tim Mutu Puskesmas',          inmCodes: [],               mandSecs: [], rutinSecs: [], isInduk: true, guide: 'Upload CSV Tab dari 12 tim (Smart-Merge), kelola IMPP kesepakatan semua tim, lalu cetak Laporan Induk TW I, II, III, atau Tahunan.' }
 ];
 
-var MUTU_SUBTABS = [
-    { id: 'umum',      label: 'I. Umum & Bab I' },
-    { id: 'instrumen', label: 'II. Sumber & USG' },
-    { id: 'analisis',  label: 'III. Ind. & 5W2H' },
-    { id: 'monev',     label: 'IV. Impl & TW I-IV' },
-    { id: 'evaluasi',  label: 'V. Eval, SDCA & Form' }
+var MUTU_STEPS = [
+    { id: 'step1', label: '1. Profil & Mandatori' },
+    { id: 'step2', label: '2. Bulanan & Rutin' },
+    { id: 'step3', label: '3. PDSA, TW & Lamp.' }
 ];
 
 function getTabDef(id) {
@@ -144,25 +110,22 @@ function getTabDef(id) {
     return MUTU_TABS[0];
 }
 
+function getPeriodMeta(pKey) {
+    return REPORT_PERIODS[pKey || currentPeriod] || REPORT_PERIODS.tahunan;
+}
+
 // ==========================================================================
-// SKEMA INSTRUMEN MANDATORI & LAPORAN RUTIN MELEKAT TIAP TIM
-// Default orientasi: PORTRAIT (kecuali tabel berkolom sangat lebar)
+// SKEMA INSTRUMEN AKREDITASI (MANDATORI, RUTIN, PROFIL, IMPP & AUDIT SOP)
 // ==========================================================================
 
 function _defSchema(title, specStr, calcKey, defaultOrient) {
     var optMap = { '@KL': KLASTER_ILP, '@SKP': SKP_BAKU };
     return {
-        title: title,
-        calc: calcKey || '',
-        orient: defaultOrient || 'portrait',
+        title: title, calc: calcKey || '', orient: defaultOrient || 'portrait',
         fields: specStr.split('|').map(function (seg) {
-            var p = seg.split(':');
-            var tp = p[2] || 'text';
+            var p = seg.split(':'), tp = p[2] || 'text';
             var f = { k: p[0], l: p[1], t: tp === 'n' ? 'num' : (tp === 's' ? 'sel' : tp) };
-            if (tp === 'n' && p[3]) {
-                var bd = p[3].split('-');
-                f.min = parseFloat(bd[0]); f.max = parseFloat(bd[1]);
-            }
+            if (tp === 'n' && p[3]) { var bd = p[3].split('-'); f.min = parseFloat(bd[0]); f.max = parseFloat(bd[1]); }
             if (tp === 's') f.opts = optMap[p[3]] || (p[3] ? p[3].split(';') : []);
             return f;
         })
@@ -170,223 +133,58 @@ function _defSchema(title, specStr, calcKey, defaultOrient) {
 }
 
 var SPEC_SCHEMAS = {
-    // --- SUMBER MANDATORI & PROFIL INDIKATOR ---
-    inm_tim: _defSchema(
-        'Indikator Nasional Mutu (INM) Melekat pada Tim (Data Dasar)',
-        'kode:Kode INM|judul:Judul INM (PMK 30/2022)|target:Target Standar|cap:Capaian Thn Lalu|gap:Kesenjangan (Gap)|sop:Judul SOP Terkait|ket:Status & Catatan',
-        '', 'portrait'
-    ),
-    profil_mutu: _defSchema(
-        'Profil Indikator Mutu yang Ditetapkan (Berbasis Tema Prioritas)',
-        'klaster:Klaster / Unit:s:@KL|judul:Judul Indikator Mutu|dimensi:Dimensi:s:Efektif;Keselamatan;Berorientasi Pasien;Tepat Waktu;Efisien;Adil;Terintegrasi|tujuan:Tujuan|do:Definisi Operasional:ta|num:Numerator|den:Denominator|target:Target|frek:Frekuensi & Sumber|pj:PJ Data',
-        '', 'landscape'
-    ),
-    impp_sel: _defSchema(
-        'Penetapan IMPP Hasil Kesepakatan Seluruh Tim (Metode 3H + 1P)',
-        'klaster:Tim / Klaster:s:@KL|kandidat:Kandidat Indikator IMPP:ta|hr:High Risk (1-5):n:1-5|hv:High Volume (1-5):n:1-5|hc:High Cost (1-5):n:1-5|pp:Problem Prone (1-5):n:1-5|skor:Skor & Rank:ro|sop:SOP Acuan|sepakat:Disepakati IMPP:chk',
-        'impp', 'portrait'
-    ),
-    impel_ilp: _defSchema(
-        'Pemetaan Sub-Klaster ILP & Layanan Prioritas Tim (Sumber Masalah)',
-        'sub:Sub-Klaster / Unit Layanan|pjSub:PJ Sub-Klaster|layanan:Paket Layanan ILP|cap:Capaian Thn Lalu|target:Target Standar|sop:SOP Utama Terkait',
-        '', 'portrait'
-    ),
-    icra_prg: _defSchema(
-        'ICRA Program PPI (Probabilitas × Dampak × Sistem)',
-        'risiko:Potensi Risiko Infeksi:ta|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|s:Sist (1-5):n:1-5|skor:Skor & Level:ro|mit:Rencana Mitigasi & Prioritas:ta',
-        'icraP', 'portrait'
-    ),
-    icra_kon: _defSchema(
-        'ICRA Konstruksi / Renovasi (Tipe A–D × Kelompok Risiko)',
-        'proyek:Lokasi / Proyek Konstruksi|tipe:Tipe:s:A;B;C;D|grp:Risiko Pasien:s:Rendah;Sedang;Tinggi;Sangat Tinggi|kelas:Kelas Kontrol:ro|mit:Pengendalian Infeksi:ta',
-        'icraK', 'portrait'
-    ),
-    icra_out: _defSchema(
-        'ICRA Outbreak / KLB Penyakit Infeksi',
-        'risiko:Potensi Outbreak / KLB|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|s:Siap (1-5):n:1-5|skor:Skor & Level:ro|mit:Respon Cepat & Isolasi:ta',
-        'icraP', 'portrait'
-    ),
-    kp_std: _defSchema(
-        '7 Standar & 7 Langkah Keselamatan Pasien (Mandatori Tim KP)',
-        'jns:Kelompok:s:7 Standar KP;7 Langkah KP|elemen:Uraian Standar / Langkah:ta|st:Status:s:Terlaksana;Sebagian;Belum|bukti:Bukti Objektif|rtl:RTL Penguatan:ta',
-        '', 'portrait'
-    ),
-    kp_skp: _defSchema(
-        'Penilaian Baseline 6 Sasaran Keselamatan Pasien (SKP)',
-        'skp:Sasaran Keselamatan Pasien:s:@SKP|ind:Indikator Pengukuran|target:Target (%)|cap:Capaian (%)|sop:Judul SOP Terkait|rtl:Analisis & RTL:ta',
-        '', 'portrait'
-    ),
-    kp_ikp: _defSchema(
-        'Register Insiden Keselamatan Pasien (Sentinel, KTD, KTC, KNC, KPCS)',
-        'tgl:Tanggal|unit:Unit|jns:Jenis:s:Sentinel;KTD;KTC;KNC;KPCS|uraian:Kronologi Insiden:ta|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|grd:Grading & Tindakan:ro|rtl:Investigasi / RCA & RTL:ta',
-        'ikp', 'portrait'
-    ),
-    kp_bud: _defSchema(
-        'Survei Budaya Keselamatan Pasien (Evaluasi 1 Tahun Sekali)',
-        'dim:Dimensi Budaya KP|pos:Respon Positif (%)|target:Target (%)|rtl:Rencana Penguatan Budaya:ta',
-        '', 'portrait'
-    ),
-    mfk_hva: _defSchema(
-        'Analisis HVA Kaiser Permanente (Alam, Teknologi, Manusia, Hazmat)',
-        'kat:Dimensi:s:Alam;Teknologi;Manusia;Hazmat|kjd:Kejadian Bahaya|p:P(0-3):n:0-3|hm:Mns:n:0-3|pr:Prp:n:0-3|bs:Lyn:n:0-3|ks:Siap:n:0-3|in:Int:n:0-3|ek:Eks:n:0-3|ris:% Risiko:ro|mit:Mitigasi MFK:ta',
-        'hva', 'landscape'
-    ),
-    k3_hra: _defSchema(
-        'Analisis HRA K3 Puskesmas & Hierarki Pengendalian 5-Tingkat',
-        'unit:Unit / Lokasi|kat:Bahaya:s:Fisik;Kimia;Biologi;Ergonomi;Psikososial|sbr:Sumber Bahaya|p:P(1-5):n:1-5|s:S(1-5):n:1-5|lvl:Level:ro|hrk:Hierarki:s:Eliminasi;Substitusi;Rekayasa Teknik;Administratif;APD|mit:Pengendalian K3:ta',
-        'hra', 'portrait'
-    ),
-    mr_reg: _defSchema(
-        'Register, Grading & Profil Risiko Lintas Klaster ILP',
-        'kl:Klaster / Unit:s:@KL|ris:Pernyataan Risiko:ta|ak:Penyebab Utama|p:P(1-5):n:1-5|d:D(1-5):n:1-5|grd:Grading:ro|mit:Mitigasi Risiko:ta|pj:PJ',
-        'mr', 'portrait'
-    ),
-    mr_fmea: _defSchema(
-        'Analisis Proaktif FMEA (S × O × D = RPN Awal & Pasca Redesain)',
-        'prs:Proses Kritis|mod:Modus Kegagalan|efk:Dampak|s:S1:n:1-10|o:O1:n:1-10|d:D1:n:1-10|rpn:RPN1:ro|red:Redesain:ta|s2:S2:n:1-10|o2:O2:n:1-10|d2:D2:n:1-10|rpn2:RPN2:ro',
-        'fmea', 'landscape'
-    ),
-    skm_9: _defSchema(
-        'Hasil Survei Kepuasan Masyarakat — 9 Unsur (PermenPANRB 14/2017)',
-        'kd:Kode|uns:Unsur Pelayanan|nrr:NRR(1-4):n:1-4|ter:Tertimbang:ro|ikm:IKM:ro|mutu:Mutu:ro|rtl:Rencana Tindak Lanjut:ta',
-        'skm', 'portrait'
-    ),
-    keluhan: _defSchema(
-        'Register Keluhan / Pengaduan Pelanggan',
-        'tgl:Tanggal|knl:Kanal|unit:Unit|isi:Uraian Keluhan:ta|grd:Grading SLA:s:Hijau (7 hr);Kuning (3 hr);Merah (1x24 jam)|tl:Tindak Lanjut:ta|st:Status:s:Selesai;Proses',
-        '', 'portrait'
-    ),
-    // --- AUDIT INTERNAL BERBASIS INDIKATOR MUTU & PROSEDUR SOP ---
-    aud_rnc: _defSchema(
-        'Rencana Audit Internal Berbasis Kinerja Indikator Mutu & SOP',
-        'kat:Kategori Audit:s:Wajib (INM);Wajib (IMPP);Wajib (PPI);Prioritas (IMPEL);Prioritas (Risiko/SKP/MFK/K3)|unit:Tim / Klaster|ind:Indikator Mutu Acuan & Capaian Lalu:ta|sop:Judul SOP / Prosedur yang Diaudit:ta|aud:Tim Auditor|jdw:Jadwal|mtd:Metode:s:Observasi SOP;Simulasi Prosedur;Telusur RME/Dokumen;Wawancara',
-        '', 'landscape'
-    ),
-    aud_til: _defSchema(
-        'Daftar Tilik Audit Kepatuhan Langkah Kritis Prosedur / SOP',
-        'unit:Unit & Indikator|sop:Judul SOP Diaudit|krt:Langkah Kritis Prosedur SOP (Kriteria):ta|mtd:Metode:s:Observasi Langsung;Simulasi;Telusur RME;Wawancara|patuh:Kepatuhan (% / n)|fkt:Fakta Objektif Lapangan:ta|st:Status:s:Sesuai;Tidak Sesuai;Observasi',
-        '', 'portrait'
-    ),
-    aud_tem: _defSchema(
-        'Temuan Audit (LKS), Analisis Akar SOP, Rekomendasi & Verifikasi RTL',
-        'unit:Unit & SOP|tem:Uraian Ketidaksesuaian Prosedur:ta|kat:Kat:s:Mayor;Minor;Observasi|akr:Akar Penyebab:ta|rek:Rekomendasi / Revisi SOP:ta|rtl:RTL Auditee & Target:ta|pj:PJ Auditee|ver:Verifikasi:s:Closed (Tuntas);Open (Proses)',
-        '', 'landscape'
-    ),
-    aud_rtm: _defSchema(
-        'Tindak Lanjut Audit Internal pada Rapat Tinjauan Manajemen (RTM)',
-        'ag:Agenda Masukan Audit & Mutu:ta|anl:Analisis Pembahasan RTM:ta|kep:Keputusan & Dukungan Pimpinan:ta|pj:PJ|tgt:Batas Waktu|st:Status:s:Selesai;Proses',
-        '', 'portrait'
-    ),
+    inm_tim: _defSchema('Indikator Nasional Mutu (INM) Melekat pada Tim (PMK 30/2022)', 'kode:Kode INM|judul:Judul INM|target:Target Nasional|cap:Baseline Thn Lalu|sop:Judul SOP Acuan|ket:Keterangan', '', 'portrait'),
+    profil_mutu: _defSchema('Profil Indikator Mutu Tim (Standar Akreditasi)', 'klaster:Unit / Klaster:s:@KL|judul:Judul Indikator Mutu|dimensi:Dimensi:s:Efektif;Keselamatan;Berorientasi Pasien;Tepat Waktu;Efisien;Adil;Terintegrasi|tujuan:Tujuan|do:Definisi Operasional:ta|num:Numerator|den:Denominator|target:Target|frek:Frekuensi|pj:PJ', '', 'landscape'),
+    impp_sel: _defSchema('Penetapan IMPP Kesepakatan Semua Tim (Metode 3H + 1P)', 'klaster:Tim / Klaster:s:@KL|kandidat:Kandidat Indikator IMPP:ta|hr:High Risk (1-5):n:1-5|hv:High Volume (1-5):n:1-5|hc:High Cost (1-5):n:1-5|pp:Problem Prone (1-5):n:1-5|skor:Skor & Rank:ro|sop:SOP Acuan|sepakat:Disepakati IMPP:chk', 'impp', 'portrait'),
+    impel_ilp: _defSchema('Pemetaan Sub-Klaster ILP & Paket Layanan Tim', 'sub:Sub-Klaster / Unit|pjSub:PJ Sub-Klaster|layanan:Paket Layanan ILP|cap:Capaian Thn Lalu|target:Target Standar|sop:SOP Utama Terkait', '', 'portrait'),
+    icra_prg: _defSchema('Analisis ICRA Program PPI (Probabilitas × Dampak × Sistem)', 'risiko:Potensi Risiko Infeksi:ta|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|s:Sist (1-5):n:1-5|skor:Skor & Level:ro|mit:Rencana Mitigasi:ta', 'icraP', 'portrait'),
+    icra_kon: _defSchema('Analisis ICRA Konstruksi / Renovasi', 'proyek:Lokasi / Proyek|tipe:Tipe:s:A;B;C;D|grp:Risiko Pasien:s:Rendah;Sedang;Tinggi;Sangat Tinggi|kelas:Kelas Kontrol:ro|mit:Pengendalian Infeksi:ta', 'icraK', 'portrait'),
+    icra_out: _defSchema('Analisis ICRA Outbreak / KLB Infeksi', 'risiko:Potensi Outbreak / KLB|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|s:Siap (1-5):n:1-5|skor:Skor & Level:ro|mit:Respon Cepat & Isolasi:ta', 'icraP', 'portrait'),
+    kp_std: _defSchema('7 Standar & 7 Langkah Keselamatan Pasien', 'jns:Kelompok:s:7 Standar KP;7 Langkah KP|elemen:Uraian Standar / Langkah:ta|st:Status:s:Terlaksana;Sebagian;Belum|bukti:Bukti Objektif|rtl:RTL Penguatan:ta', '', 'portrait'),
+    kp_skp: _defSchema('Penilaian 6 Sasaran Keselamatan Pasien (SKP)', 'skp:Sasaran Keselamatan Pasien:s:@SKP|ind:Indikator Pengukuran|target:Target (%)|cap:Baseline (%)|sop:SOP Terkait|rtl:Tindak Lanjut:ta', '', 'portrait'),
+    kp_ikp: _defSchema('Register Insiden Keselamatan Pasien (Sentinel, KTD, KTC, KNC, KPCS)', 'tgl:Tanggal|unit:Unit|jns:Jenis:s:Sentinel;KTD;KTC;KNC;KPCS|uraian:Kronologi Insiden:ta|p:Prob (1-5):n:1-5|d:Damp (1-5):n:1-5|grd:Grading & Tindakan:ro|rtl:Investigasi / RCA & RTL:ta', 'ikp', 'portrait'),
+    kp_bud: _defSchema('Survei Budaya Keselamatan Pasien (1 Tahun Sekali)', 'dim:Dimensi Budaya KP|pos:Respon Positif (%)|target:Target (%)|rtl:RTL Penguatan Budaya:ta', '', 'portrait'),
+    mfk_hva: _defSchema('Analisis HVA Kaiser Permanente (Alam, Teknologi, Manusia, Hazmat)', 'kat:Dimensi:s:Alam;Teknologi;Manusia;Hazmat|kjd:Kejadian Bahaya|p:P(0-3):n:0-3|hm:Mns:n:0-3|pr:Prp:n:0-3|bs:Lyn:n:0-3|ks:Siap:n:0-3|in:Int:n:0-3|ek:Eks:n:0-3|ris:% Risiko:ro|mit:Mitigasi MFK:ta', 'hva', 'landscape'),
+    k3_hra: _defSchema('Analisis HRA K3 Puskesmas & Hierarki Pengendalian 5-Tingkat', 'unit:Unit / Lokasi|kat:Bahaya:s:Fisik;Kimia;Biologi;Ergonomi;Psikososial|sbr:Sumber Bahaya|p:P(1-5):n:1-5|s:S(1-5):n:1-5|lvl:Level:ro|hrk:Hierarki:s:Eliminasi;Substitusi;Rekayasa Teknik;Administratif;APD|mit:Pengendalian K3:ta', 'hra', 'portrait'),
+    mr_reg: _defSchema('Register, Grading & Profil Risiko Lintas Klaster ILP', 'kl:Klaster / Unit:s:@KL|ris:Pernyataan Risiko:ta|ak:Penyebab Utama|p:P(1-5):n:1-5|d:D(1-5):n:1-5|grd:Grading:ro|mit:Mitigasi Risiko:ta|pj:PJ', 'mr', 'portrait'),
+    mr_fmea: _defSchema('Analisis Proaktif FMEA (S × O × D = RPN Awal & Pasca Redesain)', 'prs:Proses Kritis|mod:Modus Kegagalan|efk:Dampak|s:S1:n:1-10|o:O1:n:1-10|d:D1:n:1-10|rpn:RPN1:ro|red:Redesain:ta|s2:S2:n:1-10|o2:O2:n:1-10|d2:D2:n:1-10|rpn2:RPN2:ro', 'fmea', 'landscape'),
+    skm_9: _defSchema('Hasil Survei Kepuasan Masyarakat — 9 Unsur (PermenPANRB 14/2017)', 'kd:Kode|uns:Unsur Pelayanan|nrr:NRR(1-4):n:1-4|ter:Tertimbang:ro|ikm:IKM:ro|mutu:Mutu:ro|rtl:Rencana Tindak Lanjut:ta', 'skm', 'portrait'),
+    keluhan: _defSchema('Register Keluhan / Pengaduan Pelanggan', 'tgl:Tanggal|knl:Kanal|unit:Unit|isi:Uraian Keluhan:ta|grd:Grading SLA:s:Hijau (7 hr);Kuning (3 hr);Merah (1x24 jam)|tl:Tindak Lanjut:ta|st:Status:s:Selesai;Proses', '', 'portrait'),
+    aud_rnc: _defSchema('Rencana Audit Internal Berbasis Kinerja Indikator Mutu & SOP', 'kat:Kategori Audit:s:Wajib (INM);Wajib (IMPP);Wajib (PPI);Prioritas (IMPEL);Prioritas (Risiko/SKP/MFK/K3)|unit:Tim / Klaster|ind:Indikator Acuan & Capaian Lalu:ta|sop:Judul SOP / Prosedur Diaudit:ta|aud:Auditor|jdw:Jadwal|mtd:Metode:s:Observasi SOP;Simulasi Prosedur;Telusur RME/Dokumen;Wawancara', '', 'landscape'),
+    aud_til: _defSchema('Daftar Tilik Audit Kepatuhan Langkah Kritis Prosedur / SOP', 'unit:Unit & Indikator|sop:Judul SOP Diaudit|krt:Langkah Kritis SOP (Kriteria):ta|mtd:Metode:s:Observasi Langsung;Simulasi;Telusur RME;Wawancara|patuh:Kepatuhan (% / n)|fkt:Fakta Objektif Lapangan:ta|st:Status:s:Sesuai;Tidak Sesuai;Observasi', '', 'portrait'),
+    aud_tem: _defSchema('Temuan Audit (LKS), Analisis Akar SOP, Rekomendasi & Verifikasi RTL', 'unit:Unit & SOP|tem:Ketidaksesuaian Prosedur:ta|kat:Kat:s:Mayor;Minor;Observasi|akr:Penyebab:ta|rek:Rekomendasi / Revisi SOP:ta|rtl:RTL Auditee & Target:ta|pj:PJ|ver:Verifikasi:s:Closed (Tuntas);Open (Proses)', '', 'landscape'),
+    aud_rtm: _defSchema('Tindak Lanjut Audit Internal pada Rapat Tinjauan Manajemen (RTM)', 'ag:Agenda Masukan Audit & Mutu:ta|anl:Analisis Pembahasan RTM:ta|kep:Keputusan & Dukungan Pimpinan:ta|pj:PJ|tgt:Batas Waktu|st:Status:s:Selesai;Proses', '', 'portrait'),
 
-    // --- LAPORAN RUTIN MANDATORI MELEKAT PER TIM (REKAP BULANAN -> TRIWULANAN) ---
-    rutin_klaster: _defSchema(
-        'Laporan Rutin Capaian Mutu Per Sub-Klaster ILP (Rekap TW I–IV)',
-        'sub:Sub-Klaster / Indikator|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Kesimpulan & Tindak Lanjut:ta',
-        '', 'portrait'
-    ),
-    rutin_ppi_hais: _defSchema(
-        'Laporan Rutin Surveilans HAIs (Phlebitis, IDO, ISK, VAP/Lainnya)',
-        'jns:Jenis HAIs|den:Jml Tindakan/Hari Rawat|kasus:Kasus HAIs|rate:Angka Rate (%)|tgt:Standar (<1,5%)|rtl:Tindak Lanjut PPI:ta',
-        '', 'portrait'
-    ),
-    rutin_ppi_audit: _defSchema(
-        'Laporan Rutin Monitoring & Audit PPI (Kewaspadaan Standar & Isolasi)',
-        'area:Area / Elemen Audit PPI|tw1:TW I (%)|tw2:TW II (%)|tw3:TW III (%)|tw4:TW IV (%)|rtl:Perbaikan Temuan:ta',
-        '', 'portrait'
-    ),
-    rutin_ppi_pajanan: _defSchema(
-        'Laporan Rutin Insiden Pajanan PPI (Tertusuk Jarum / Percikan Cairan)',
-        'tgl:Periode / Tgl|unit:Unit|jns:Jenis Pajanan|tind:Penanganan & Profilaksis PPP:ta|st:Status:s:Nihil;Tuntas;Pemantauan',
-        '', 'portrait'
-    ),
-    rutin_ppi_diklat: _defSchema(
-        'Laporan Rutin Diklat & Edukasi PPI (Pegawai, Pasien & Pengunjung)',
-        'keg:Kegiatan Diklat / Edukasi PPI|sas:Sasaran|jml:Peserta|jdw:Waktu|hsl:Hasil Evaluasi:ta',
-        '', 'portrait'
-    ),
-    rutin_ppi_klb: _defSchema(
-        'Laporan Rutin Pemantauan & Respon KLB Infeksi',
-        'per:Periode|kjd:Potensi / Kejadian KLB|rsp:Langkah Isolasi & PE 1x24 Jam:ta|st:Status:s:Nihil KLB;Terkendali;Pemantauan',
-        '', 'portrait'
-    ),
-    rutin_kp_skp: _defSchema(
-        'Laporan Rutin Capaian 6 Sasaran Keselamatan Pasien (TW I–IV)',
-        'skp:Sasaran Keselamatan Pasien:s:@SKP|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Catatan Pengendalian',
-        '', 'portrait'
-    ),
-    rutin_kp_edukasi: _defSchema(
-        'Laporan Rutin Edukasi Keselamatan Pasien & Keluarga',
-        'topik:Materi Edukasi KP|unit:Unit Layanan|sas:Sasaran|jml:Jml Teredukasi|ev:Evaluasi Pemahaman',
-        '', 'portrait'
-    ),
-    rutin_kp_budaya: _defSchema(
-        'Laporan Evaluasi Budaya Keselamatan Pasien (1 Tahun Sekali)',
-        'dim:Dimensi Budaya KP|resp:Jml Responden|skor:Respon Positif (%)|tgt:Target (%)|rtl:RTL Penguatan Budaya:ta',
-        '', 'portrait'
-    ),
-    rutin_mfk_inspeksi: _defSchema(
-        'Laporan Rutin Inspeksi Keselamatan & Keamanan Fasilitas',
-        'per:Periode (TW)|area:Area / Gedung Diinspeksi|tem:Temuan Kondisi Fisik/Keamanan:ta|tl:Tindak Lanjut Perbaikan:ta|st:Status:s:Aman/Laik;Proses Perbaikan',
-        '', 'portrait'
-    ),
-    rutin_mfk_7ind: _defSchema(
-        'Laporan Rutin 7 Indikator Utama MFK (TW I–IV)',
-        'ind:7 Program / Indikator Utama MFK|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Keterangan & RTL',
-        '', 'portrait'
-    ),
-    rutin_k3_inspeksi: _defSchema(
-        'Laporan Rutin Inspeksi K3 Berkala Ruang Layanan',
-        'per:Periode|unit:Ruang / Unit|tem:Temuan Bahaya K3:ta|tl:Tindakan Korektif:ta|st:Status:s:Memenuhi;Perbaikan',
-        '', 'portrait'
-    ),
-    rutin_k3_sehat: _defSchema(
-        'Laporan Rutin Kesehatan, MCU & Kebugaran Karyawan',
-        'keg:Program Kesehatan / Kebugaran|sas:Sasaran Pegawai|cap:Capaian|hsl:Hasil Temuan & Tindak Lanjut:ta',
-        '', 'portrait'
-    ),
-    rutin_k3_insiden: _defSchema(
-        'Laporan Rutin Insiden Kecelakaan Kerja, PAK & Near Miss',
-        'tgl:Periode / Tgl|jns:Kategori:s:Kecelakaan Kerja;PAK;Near Miss;Nihil|unit:Unit|ur:Uraian & Penanganan:ta|st:Status:s:Nihil;Tuntas;Pemantauan',
-        '', 'portrait'
-    ),
-    rutin_k3_11ind: _defSchema(
-        'Laporan Rutin 11 Indikator K3 Fasyankes (PMK 52/2018)',
-        'ind:Indikator K3 Fasyankes|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Keterangan / RTL',
-        '', 'portrait'
-    ),
-    rutin_mr_reaktif: _defSchema(
-        'Laporan Rutin Investigasi Risiko Reaktif',
-        'tgl:Tanggal|unit:Unit|kjd:Kejadian / Risiko Reaktif:ta|inv:Hasil Investigasi & Akar:ta|tl:Tindak Lanjut:ta',
-        '', 'portrait'
-    ),
-    rutin_mr_mitigasi: _defSchema(
-        'Laporan Rutin Penanganan & Mitigasi Profil Risiko (TW I–IV)',
-        'ris:Risiko Prioritas|lvl:Level Awal|mit:Realisasi Mitigasi:ta|res:Level Residual|st:Status:s:Terkendali;Proses',
-        '', 'portrait'
-    ),
-    rutin_mr_fmea: _defSchema(
-        'Laporan Rutin Pemantauan Efektivitas Redesain FMEA',
-        'prs:Proses Kritis FMEA|rpn1:RPN Awal|tw2:Pantau Sem I|tw4:RPN Akhir|ev:Efektivitas Redesain:ta',
-        '', 'portrait'
-    ),
-    rutin_skm_aduan: _defSchema(
-        'Laporan Rutin Rekapitulasi Pengaduan & SLA Respon (TW I–IV)',
-        'per:Triwulan|jml:Total Aduan|hj:Hijau|kn:Kuning|mr:Merah|sla:Sesuai SLA (%)|ket:Evaluasi & Perbaikan',
-        '', 'portrait'
-    ),
-    rutin_audit_progres: _defSchema(
-        'Laporan Rutin Progres Audit Internal & Penutupan Temuan LKS',
-        'sik:Siklus / Periode|unit:Unit Diaudit|may:Mayor|min:Minor|cls:Closed (%)|ket:Tindak Lanjut RTM',
-        '', 'portrait'
-    )
+    // LAPORAN RUTIN MANDATORI PER TIM (100% KOMPATIBEL DENGAN js/mutu-instruments.js)
+    rutin_klaster: _defSchema('Laporan Rutin Capaian Mutu Per Sub-Klaster ILP', 'sub:Sub-Klaster / Indikator|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Kesimpulan & RTL:ta', '', 'portrait'),
+    rutin_ppi_hais: _defSchema('Laporan Rutin Surveilans HAIs (Phlebitis, IDO, ISK)', 'jns:Jenis HAIs|den:Jml Tindakan/Hari Rawat|kasus:Kasus|rate:Rate (%)|tgt:Standar|rtl:Tindak Lanjut PPI:ta', '', 'portrait'),
+    rutin_ppi_audit: _defSchema('Laporan Rutin Monitoring & Audit PPI', 'area:Area / Elemen Audit PPI|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|rtl:Perbaikan Temuan:ta', '', 'portrait'),
+    rutin_ppi_pajanan: _defSchema('Laporan Rutin Insiden Pajanan PPI (NSI / Percikan)', 'tgl:Periode / Tgl|unit:Unit|jns:Jenis Pajanan|tind:Penanganan & PPP:ta|st:Status:s:Nihil;Tuntas;Pemantauan', '', 'portrait'),
+    rutin_ppi_diklat: _defSchema('Laporan Rutin Diklat & Edukasi PPI', 'keg:Kegiatan Diklat / Edukasi|sas:Sasaran|jml:Peserta|jdw:Waktu|hsl:Evaluasi:ta', '', 'portrait'),
+    rutin_ppi_klb: _defSchema('Laporan Rutin Pemantauan & Respon KLB Infeksi', 'per:Periode|kjd:Potensi / Kejadian KLB|rsp:Langkah Isolasi & PE:ta|st:Status:s:Nihil KLB;Terkendali;Pemantauan', '', 'portrait'),
+    rutin_kp_skp: _defSchema('Laporan Rutin Capaian 6 Sasaran Keselamatan Pasien', 'skp:Sasaran Keselamatan Pasien:s:@SKP|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Catatan', '', 'portrait'),
+    rutin_kp_edukasi: _defSchema('Laporan Rutin Edukasi Keselamatan Pasien & Keluarga', 'topik:Materi Edukasi KP|unit:Unit|sas:Sasaran|jml:Peserta|ev:Evaluasi', '', 'portrait'),
+    rutin_kp_budaya: _defSchema('Laporan Evaluasi Budaya Keselamatan Pasien (1 Tahun Sekali)', 'dim:Dimensi Budaya KP|resp:Responden|skor:Positif (%)|tgt:Target|rtl:RTL Penguatan:ta', '', 'portrait'),
+    rutin_mfk_inspeksi: _defSchema('Laporan Rutin Inspeksi Keselamatan & Keamanan Fasilitas', 'per:Periode|area:Area Diinspeksi|tem:Temuan Kondisi:ta|tl:Tindak Lanjut:ta|st:Status:s:Aman/Laik;Proses Perbaikan', '', 'portrait'),
+    rutin_mfk_7ind: _defSchema('Laporan Rutin 7 Indikator Utama MFK', 'ind:7 Program / Indikator Utama MFK|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Keterangan & RTL', '', 'portrait'),
+    rutin_k3_inspeksi: _defSchema('Laporan Rutin Inspeksi K3 Berkala Ruang Layanan', 'per:Periode|unit:Ruang / Unit|tem:Temuan Bahaya K3:ta|tl:Tindakan Korektif:ta|st:Status:s:Memenuhi;Perbaikan', '', 'portrait'),
+    rutin_k3_sehat: _defSchema('Laporan Rutin Kesehatan, MCU & Kebugaran Karyawan', 'keg:Program Kesehatan / Kebugaran|sas:Sasaran|cap:Capaian|hsl:Hasil & RTL:ta', '', 'portrait'),
+    rutin_k3_insiden: _defSchema('Laporan Rutin Insiden Kecelakaan Kerja, PAK & Near Miss', 'tgl:Periode|jns:Kategori:s:Kecelakaan Kerja;PAK;Near Miss;Nihil|unit:Unit|ur:Uraian & Penanganan:ta|st:Status:s:Nihil;Tuntas;Pemantauan', '', 'portrait'),
+    rutin_k3_11ind: _defSchema('Laporan Rutin 11 Indikator K3 Fasyankes (PMK 52/2018)', 'ind:Indikator K3 Fasyankes|tgt:Target|tw1:TW I|tw2:TW II|tw3:TW III|tw4:TW IV|ket:Keterangan / RTL', '', 'portrait'),
+    rutin_mr_reaktif: _defSchema('Laporan Rutin Investigasi Risiko Reaktif', 'tgl:Tanggal|unit:Unit|kjd:Kejadian Reaktif:ta|inv:Hasil Investigasi:ta|tl:Tindak Lanjut:ta', '', 'portrait'),
+    rutin_mr_mitigasi: _defSchema('Laporan Rutin Penanganan & Mitigasi Profil Risiko', 'ris:Risiko Prioritas|lvl:Level Awal|mit:Realisasi Mitigasi:ta|res:Residual|st:Status:s:Terkendali;Proses', '', 'portrait'),
+    rutin_mr_fmea: _defSchema('Laporan Rutin Pemantauan Efektivitas FMEA', 'prs:Proses Kritis FMEA|rpn1:RPN Awal|tw2:Pantau Sem I|tw4:RPN Akhir|ev:Efektivitas:ta', '', 'portrait'),
+    rutin_skm_aduan: _defSchema('Laporan Rutin Rekapitulasi Pengaduan & SLA Respon', 'per:Triwulan|jml:Total|hj:Hijau|kn:Kuning|mr:Merah|sla:SLA (%)|ket:Evaluasi', '', 'portrait'),
+    rutin_audit_progres: _defSchema('Laporan Rutin Progres Audit Internal & Penutupan LKS', 'sik:Siklus / Periode|unit:Unit Diaudit|may:Mayor|min:Minor|cls:Closed (%)|ket:Tindak Lanjut RTM', '', 'portrait')
 };
 
 // ==========================================================================
-// VARIABEL GLOBAL UI & UTILITAS DASAR
+// VARIABEL GLOBAL UI & UTILITAS
 // ==========================================================================
 
 var currentTabId = 'klaster1';
-var currentSubtabId = 'umum';
+var currentStepId = 'step1';
+var currentPeriod = 'tahunan'; // 'tw1' | 'tw2' | 'tw3' | 'tahunan'
 var currentPaperSize = 'a4';
 var currentFontFamily = 'arial';
 var currentFontSize = 11;
@@ -415,15 +213,8 @@ function toSmallRoman(num) {
     return out;
 }
 
-function normalizeOrientation(val) {
-    return String(val || '').trim().toLowerCase() === 'landscape' ? 'landscape' : 'portrait';
-}
-
-function escapeHtml(str) {
-    return String(str === undefined || str === null ? '' : str)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
+function normalizeOrientation(val) { return String(val || '').trim().toLowerCase() === 'landscape' ? 'landscape' : 'portrait'; }
+function escapeHtml(str) { return String(str === undefined || str === null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function escapeHtmlWithBr(str) { return escapeHtml(str).replace(/\r?\n/g, '<br>'); }
 
 function formatTanggalIndo(dateStr) {
@@ -432,11 +223,6 @@ function formatTanggalIndo(dateStr) {
     if (p.length !== 3) return escapeHtml(dateStr);
     var m = parseInt(p[1], 10) - 1, d = parseInt(p[2], 10);
     return (isNaN(m) || m < 0 || m > 11 || isNaN(d)) ? escapeHtml(dateStr) : (d + ' ' + MONTH_FULL[m] + ' ' + p[0]);
-}
-
-function formatRupiah(num) {
-    var n = Math.round(Number(num) || 0);
-    return (n < 0 ? '-' : '') + 'Rp ' + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 function formatNumberID(num, dec) {
@@ -450,7 +236,6 @@ function formatNumberID(num, dec) {
 function clampNum(v, mn, mx) { var n = parseFloat(v); return isNaN(n) ? mn : Math.max(mn, Math.min(mx, n)); }
 function clampScore(v) { return Math.round(clampNum(v, 1, 5)); }
 function parseNumericVal(v) { return parseFloat(String(v === undefined || v === null ? '' : v).replace(',', '.')) || 0; }
-function normalizeBoolSlots(arr, len) { var out = []; for (var i = 0; i < len; i++) out.push(Array.isArray(arr) ? !!arr[i] : false); return out; }
 
 function getActiveDocObj() { return currentTabId === 'induk' ? state.induk : state.tabs[currentTabId]; }
 function getSectionOrient(docObj, key, fallback) { return normalizeOrientation((docObj && docObj.orientasi && docObj.orientasi[key]) || fallback || 'portrait'); }
@@ -458,144 +243,18 @@ function getSubOrient(docObj, subKey, babKey, fallback) { return normalizeOrient
 function isSectionJoined(docObj, key) { return !!(docObj && docObj.joins && docObj.joins[key]); }
 
 // ==========================================================================
-// KALKULATOR TQM, MUTU KHUSUS, TRIWULANAN, INM KUMULATIF & AUDIT INTERNAL
+// KALKULATOR AKREDITASI (3H+1P, ICRA, IKP, HVA, HRA, MANRISK, FMEA, SKM, PERIOD)
 // ==========================================================================
-
-function computeUsgScore(row, method, formula) {
-    var u = clampScore(row.u), s = clampScore(row.s), g = clampScore(row.g), f = clampScore(row.f);
-    var isF = (method === 'usgf');
-    return formula === 'mul' ? (isF ? u * s * g * f : u * s * g) : (isF ? u + s + g + f : u + s + g);
-}
-
-function getUsgRankedMeta(usgObj) {
-    var rows = (usgObj && usgObj.rows) ? usgObj.rows : [];
-    var items = rows.map(function (r, idx) {
-        return { idx: idx, score: computeUsgScore(r, usgObj.method, usgObj.formula), u: clampScore(r.u), s: clampScore(r.s) };
-    });
-    items.sort(function (a, b) { return (b.score - a.score) || (b.u - a.u) || (b.s - a.s); });
-    var rankByIdx = {}, scoreByIdx = {};
-    items.forEach(function (it, i) { rankByIdx[it.idx] = i + 1; scoreByIdx[it.idx] = it.score; });
-    return { rankByIdx: rankByIdx, scoreByIdx: scoreByIdx, topIdx: items.length ? items[0].idx : -1 };
-}
-
-function getBranchDeepestWhy(branch) {
-    if (!branch) return { level: 0, text: '' };
-    var ls = ['w5', 'w4', 'w3', 'w2', 'w1'];
-    for (var i = 0; i < ls.length; i++) {
-        var tx = String(branch[ls[i]] || '').trim();
-        if (tx) return { level: 5 - i, text: tx };
-    }
-    return { level: 0, text: String(branch.faktor || '').trim() };
-}
-
-function getBranchWhyChain(branch) {
-    var ch = [];
-    if (!branch) return ch;
-    for (var w = 1; w <= 5; w++) {
-        var v = String(branch['w' + w] || '').trim();
-        if (v) ch.push({ level: w, text: v });
-    }
-    return ch;
-}
-
-function getBranchBigBoneSummary(branch, method) {
-    if (!branch) return '';
-    var cat = (method === 'fishbone') ? (branch.kategori || 'Method') : (branch.faktor || branch.kategori || 'Faktor Utama');
-    var w1 = String(branch.w1 || branch.faktor || '').trim();
-    return cat + (w1 ? (' — ' + w1) : '');
-}
-
-function findBranchByKodeOrId(branches, branchId, kode) {
-    var list = branches || [], kUp = String(kode || '').trim().toUpperCase();
-    for (var i = 0; i < list.length; i++) {
-        if (branchId && list[i].id === branchId) return list[i];
-        if (kUp && String(list[i].kode || '').trim().toUpperCase() === kUp) return list[i];
-    }
-    return null;
-}
-
-function assignAutoBranchCode(branches, method, kategori) {
-    var prefix = method === 'fishbone' ? (FISHBONE_CODE_PREFIX[kategori] || 'FB') : (method === 'tree' ? 'PM' : 'RC');
-    var maxN = 0;
-    (branches || []).forEach(function (b) {
-        var cd = String(b.kode || '');
-        if (cd.indexOf(prefix) === 0) { var n = parseInt(cd.slice(prefix.length), 10); if (!isNaN(n) && n > maxN) maxN = n; }
-    });
-    return prefix + (maxN + 1);
-}
-
-function getFullAkarDisplay(tabObj, kodeAkar, fallbackText) {
-    var kd = String(kodeAkar || '').trim(), text = String(fallbackText || '').trim();
-    if (!text && tabObj && kd) {
-        var vf = ((tabObj.verifikasi && tabObj.verifikasi.rows) || []).find(function (v) { return String(v.kode || '').trim().toUpperCase() === kd.toUpperCase(); });
-        if (vf && (vf.penyebabDiduga || '').trim()) text = vf.penyebabDiduga.trim();
-        if (!text) {
-            var br = findBranchByKodeOrId(tabObj.akar && tabObj.akar.branches, '', kd);
-            if (br) text = getBranchDeepestWhy(br).text;
-        }
-    }
-    if (text && kd) return text + ' (' + kd + ')';
-    return text || kd || '-';
-}
-
-function computeNgtRanking(ngtObj, teamObj) {
-    var rows = (ngtObj && Array.isArray(ngtObj.rows)) ? ngtObj.rows : [];
-    var voters = ((teamObj && teamObj.members) || []).filter(function (m) { return m.ikutVoting !== false && (m.nama || '').trim(); });
-    var n = rows.length;
-    var pickCount = n ? (ngtObj.pickMode === 'custom' ? Math.max(1, Math.min(n, parseInt(ngtObj.customCount, 10) || 1)) : Math.max(1, Math.ceil(n / 2))) : 0;
-    var scored = rows.map(function (r, idx) {
-        var tot = 0, mp = r.scores || {};
-        voters.forEach(function (v) { tot += (parseFloat(mp[v.id]) || 0); });
-        return { idx: idx, total: tot };
-    });
-    scored.sort(function (a, b) { return (b.total - a.total) || (a.idx - b.idx); });
-    var totalByIdx = {}, rankByIdx = {}, selectedByIdx = {};
-    scored.forEach(function (x, i) { totalByIdx[x.idx] = x.total; rankByIdx[x.idx] = i + 1; selectedByIdx[x.idx] = (i < pickCount); });
-    return { voters: voters, pickCount: pickCount, totalByIdx: totalByIdx, rankByIdx: rankByIdx, selectedByIdx: selectedByIdx };
-}
-
-function getDominanProporsiData(verifRows) {
-    var doms = (verifRows || []).filter(function (r) { return !!r.terbuktiDominan; });
-    if (!doms.length) return { rawSum: 0, slices: [] };
-    var rawSum = doms.reduce(function (a, r) { return a + Math.max(0, parseFloat(r.proporsi) || 0); }, 0);
-    var slices = doms.map(function (r, idx) {
-        var val = Math.max(0, parseFloat(r.proporsi) || 0);
-        var pct = rawSum > 0 ? (val / rawSum) * 100 : (100 / doms.length);
-        return { id: r.id, kode: r.kode || ('A' + (idx + 1)), kategori: r.kategori || '-', penyebab: r.penyebabDiduga || '-', rawVal: val, pct: Math.round(pct * 10) / 10 };
-    });
-    return { rawSum: Math.round(rawSum * 10) / 10, slices: slices };
-}
-
-function computeCarlScore(r) { return clampScore(r.c) * clampScore(r.a) * clampScore(r.r) * clampScore(r.l); }
-function getCarlRankedMeta(rows) {
-    var items = (rows || []).map(function (r, idx) { return { idx: idx, score: computeCarlScore(r), l: clampScore(r.l) }; });
-    items.sort(function (a, b) { return (b.score - a.score) || (b.l - a.l); });
-    var rankByIdx = {}, scoreByIdx = {};
-    items.forEach(function (it, i) { rankByIdx[it.idx] = i + 1; scoreByIdx[it.idx] = it.score; });
-    return { rankByIdx: rankByIdx, scoreByIdx: scoreByIdx };
-}
-
-function getSolusiCoverageSummary(verifRows, solRows) {
-    return (verifRows || []).filter(function (v) { return !!v.terbuktiDominan; }).map(function (d, i) {
-        var dc = String(d.kode || '').trim().toUpperCase();
-        var mt = (solRows || []).filter(function (s) {
-            var sc = String(s.kodeAkar || '').trim().toUpperCase();
-            return (d.id && s.verifId && s.verifId === d.id) || (dc && sc && sc === dc);
-        });
-        var sel = mt.filter(function (s) { return !!s.terpilih; }).length;
-        return { verifId: d.id, kode: d.kode || ('#' + (i + 1)), penyebab: d.penyebabDiduga || '', altCount: mt.length, selectedCount: sel, ok: (mt.length >= 2 && sel >= 1) };
-    });
-}
 
 function riskLevelLabel(sc) { return sc >= 15 ? 'Ekstrem' : (sc >= 10 ? 'Tinggi' : (sc >= 5 ? 'Sedang' : 'Rendah')); }
 
 function getRiskBandClass(txt) {
     var s = String(txt || '').toLowerCase();
-    if (/merah|ekstrem|sangat tinggi|kelas iv|mayor|tidak sesuai|\(d\)/.test(s)) return 'band-ext';
+    if (/merah|ekstrem|sangat tinggi|kelas iv|mayor|tidak sesuai|belum tercapai|\(d\)/.test(s)) return 'band-ext';
     if (/oranye|tinggi|kelas iii|\(c\)/.test(s)) return 'band-high';
     if (/kuning|sedang|kelas ii|minor|open|sebagian|proses/.test(s)) return 'band-med';
     if (/biru/.test(s)) return 'band-blue';
-    if (/hijau|rendah|kelas i|closed|selesai|terlaksana|sesuai|nihil|aman|memenuhi|terkendali|\(a\)|\(b\)/.test(s)) return 'band-low';
+    if (/hijau|rendah|kelas i|closed|selesai|terlaksana|sesuai|tercapai|nihil|aman|memenuhi|terkendali|\(a\)|\(b\)/.test(s)) return 'band-low';
     return '';
 }
 
@@ -681,225 +340,162 @@ function avgMonthSlice(arr, start, end) {
     return cnt ? Math.round((sum / cnt) * 10) / 10 : null;
 }
 
-function calcMonevTriwulan(row) {
+function calcMonevTriwulan(row, periodKey) {
     var m = Array.isArray(row && row.months) ? row.months : [];
-    return { tw1: avgMonthSlice(m, 0, 3), tw2: avgMonthSlice(m, 3, 6), tw3: avgMonthSlice(m, 6, 9), tw4: avgMonthSlice(m, 9, 12), thn: avgMonthSlice(m, 0, 12) };
+    var pm = getPeriodMeta(periodKey || currentPeriod);
+    var res = {
+        tw1: avgMonthSlice(m, 0, 3),
+        tw2: avgMonthSlice(m, 3, 6),
+        tw3: avgMonthSlice(m, 6, 9),
+        tw4: avgMonthSlice(m, 9, 12),
+        thn: avgMonthSlice(m, 0, 12),
+        cum: avgMonthSlice(m, 0, pm.months.length)
+    };
+    res.activeVal = res[pm.twKey]; // Capaian pada triwulan periode berjalan (TW I / TW II / TW III / TW IV)
+    return res;
 }
 
 function fmtOptVal(v) { return v !== null && v !== undefined && v !== '' ? formatNumberID(v) : '-'; }
 
-// AGREGATOR OTOMATIS 6 INM DARI 5 TIM PEMILIK KE LAPORAN INDUK KETUA TIM MUTU
-function collectCumulativeInmRows() {
+// KUMULATIF OTOMATIS 6 INM SESUAI STANDAR PMK 30/2022 & PERIODE AKTIF
+function collectCumulativeInmRows(periodKey) {
+    var pm = getPeriodMeta(periodKey || currentPeriod);
     return INM_OWNER_MAP.map(function (def) {
         var td = state.tabs[def.tabId], tDef = getTabDef(def.tabId);
-        var mRows = (td && td.monitoring && td.monitoring.monthlyRows) || [];
+        var mRows = (td && td.monthlyRows) || [];
         var found = mRows.find(function (r) { return r.inmCode === def.code; }) || mRows[0] || null;
-        var tw = found ? calcMonevTriwulan(found) : { tw1: null, tw2: null, tw3: null, tw4: null, thn: null };
-        var tgt = found ? (parseFloat(found.target) || def.target) : def.target;
-        var met = tw.thn !== null && tw.thn >= tgt;
+        var tw = found ? calcMonevTriwulan(found, pm.key) : { tw1: null, tw2: null, tw3: null, tw4: null, thn: null, cum: null, activeVal: null };
+        var tgt = def.target; // Wajib mengacu standar resmi PMK 30/2022
+        var evalVal = tw.activeVal; // Nilai pada triwulan aktif (TW I / II / III / IV)
+        var met = evalVal !== null && evalVal >= tgt;
         return {
             code: def.code, tabId: def.tabId, tim: tDef.short, nama: def.nama, sop: def.sop,
-            target: tgt, unit: def.unit, tw1: tw.tw1, tw2: tw.tw2, tw3: tw.tw3, tw4: tw.tw4, thn: tw.thn,
-            status: tw.thn === null ? 'Belum Ada Data' : (met ? 'Tercapai' : 'Belum Tercapai')
+            target: tgt, unit: def.unit, tw1: tw.tw1, tw2: tw.tw2, tw3: tw.tw3, tw4: tw.tw4,
+            cum: tw.cum, thn: tw.thn, activeVal: evalVal,
+            status: evalVal === null ? 'Belum Ada Data' : (met ? 'Tercapai' : 'Belum Tercapai')
         };
     });
 }
 
-// AUTO-PULL OBJEK AUDIT INTERNAL BERBASIS INDIKATOR MUTU & SOP (WAJIB: INM, IMPP, PPI + PRIORITAS: IMPEL/GAP)
+// AUTO-PULL OBJEK AUDIT INTERNAL BERBASIS INDIKATOR MUTU & SOP
 function buildAutoAuditPlanFromTabs() {
     var rows = [], yr = state.cfg.tahun || '2027';
-
-    // 1. WAJIB AUDIT: 6 INM (Ditarik dari masing-masing Tim pemilik)
-    collectCumulativeInmRows().forEach(function (inm) {
+    collectCumulativeInmRows('tw1').forEach(function (inm) {
         var td = state.tabs[inm.tabId];
         var baseRow = ((td && td.specs && td.specs.inm_tim) || []).find(function (x) { return x.kode === inm.code; });
-        var capLalu = baseRow ? baseRow.cap : (inm.tw1 !== null ? (formatNumberID(inm.tw1) + inm.unit) : '-');
+        var capLalu = baseRow ? baseRow.cap : fmtOptVal(inm.tw1);
         rows.push({
             id: nextUid('ar'), kat: 'Wajib (INM)', unit: inm.tim,
-            ind: inm.nama + ' (Capaian Lalu: ' + capLalu + ' vs Target >= ' + formatNumberID(inm.target) + inm.unit + ')',
-            sop: (baseRow && baseRow.sop) || inm.sop,
-            aud: 'Tim Auditor Internal', jdw: 'Mei & Nov ' + yr, mtd: 'Observasi SOP'
+            ind: inm.nama + ' (Baseline: ' + capLalu + ' vs Target >= ' + formatNumberID(inm.target) + inm.unit + ')',
+            sop: (baseRow && baseRow.sop) || inm.sop, aud: 'Tim Auditor Internal', jdw: 'Mei & Nov ' + yr, mtd: 'Observasi SOP'
         });
     });
 
-    // 2. WAJIB AUDIT: IMPP (Ditarik dari kesepakatan semua tim di Laporan Induk)
     var imppWin = (state.induk.imppSel || []).find(function (x) { return x.sepakat; }) || (state.induk.imppSel || [])[0];
     if (imppWin) {
         rows.push({
             id: nextUid('ar'), kat: 'Wajib (IMPP)', unit: imppWin.klaster || 'Lintas Klaster',
-            ind: 'IMPP: ' + imppWin.kandidat + ' (Skor 3H+1P: ' + (imppWin.skor || '-') + ')',
-            sop: imppWin.sop || ('SOP ' + imppWin.kandidat),
-            aud: 'Ketua Tim Audit & Auditor', jdw: 'Mei & Nov ' + yr, mtd: 'Telusur RME/Dokumen'
+            ind: 'IMPP: ' + imppWin.kandidat + ' [' + (imppWin.skor || '-') + ']',
+            sop: imppWin.sop || ('SOP ' + imppWin.kandidat), aud: 'Ketua Tim Audit & Auditor', jdw: 'Mei & Nov ' + yr, mtd: 'Telusur RME/Dokumen'
         });
     }
 
-    // 3. WAJIB AUDIT: PPI (Bundles HAIs / ICRA tertinggi di luar INM)
-    var ppiTab = state.tabs.ppi;
-    var icraTop = (ppiTab && ppiTab.specs && ppiTab.specs.icra_prg && ppiTab.specs.icra_prg[0]);
+    var icraTop = state.tabs.ppi && state.tabs.ppi.specs && state.tabs.ppi.specs.icra_prg && state.tabs.ppi.specs.icra_prg[0];
     rows.push({
         id: nextUid('ar'), kat: 'Wajib (PPI)', unit: 'Tim PPI',
-        ind: 'Kepatuhan Bundles HAIs & Mitigasi ICRA: ' + (icraTop ? icraTop.risiko + ' [' + icraTop.skor + ']' : 'Kewaspadaan Standar & Isolasi'),
-        sop: 'SOP Bundles Pencegahan HAIs (Phlebitis/IDO/ISK) & Kewaspadaan Airborne',
-        aud: 'Auditor PPI & Mutu', jdw: 'Mei & Nov ' + yr, mtd: 'Observasi SOP'
+        ind: 'Kepatuhan Bundles HAIs & ICRA: ' + (icraTop ? icraTop.risiko + ' [' + icraTop.skor + ']' : 'Kewaspadaan Standar & Isolasi'),
+        sop: 'SOP Bundles HAIs (Phlebitis/IDO/ISK) & Kewaspadaan Airborne', aud: 'Auditor PPI & Mutu', jdw: 'Mei & Nov ' + yr, mtd: 'Observasi SOP'
     });
 
-    // 4. PRIORITAS AUDIT: Indikator IMPEL Klaster 1–5 & Tim Risiko/MFK/K3 yang belum mencapai target periode sebelumnya
     ['klaster1', 'klaster2', 'klaster3', 'klaster4', 'lintas', 'kp', 'mfk', 'k3', 'manrisk'].forEach(function (tid) {
-        var td = state.tabs[tid], tDef = getTabDef(tid);
-        if (!td || !td.initialGoal) return;
-        var base = parseFloat(td.initialGoal.baselineNum) || 0, tgt = parseFloat(td.initialGoal.targetNum) || 0;
-        if (base < tgt || tid.indexOf('klaster') === 0 || tid === 'lintas') {
-            var isImpel = tid.indexOf('klaster') === 0 || tid === 'lintas';
+        var td = state.tabs[tid], tDef = getTabDef(tid), r0 = td && td.monthlyRows && td.monthlyRows[0];
+        if (!r0) return;
+        var tw = calcMonevTriwulan(r0, 'tw1');
+        var isImpel = (tid.indexOf('klaster') === 0 || tid === 'lintas');
+        if (isImpel || (tw.tw1 !== null && tw.tw1 < (parseFloat(r0.target) || 100))) {
             rows.push({
-                id: nextUid('ar'),
-                kat: isImpel ? 'Prioritas (IMPEL)' : 'Prioritas (Risiko/SKP/MFK/K3)',
-                unit: tDef.short,
-                ind: (td.initialGoal.labelIndikator || td.perumusan.temaPerbaikan) + ' (Baseline: ' + formatNumberID(base) + (td.initialGoal.unit || '') + ' vs Target: ' + formatNumberID(tgt) + (td.initialGoal.unit || '') + ')',
-                sop: 'SOP ' + (td.perumusan.temaPerbaikan || td.initialGoal.labelIndikator || tDef.nama),
-                aud: 'Tim Auditor Lintas Klaster', jdw: 'Mei & Nov ' + yr, mtd: isImpel ? 'Observasi SOP' : 'Simulasi Prosedur'
+                id: nextUid('ar'), kat: isImpel ? 'Prioritas (IMPEL)' : 'Prioritas (Risiko/SKP/MFK/K3)', unit: tDef.short,
+                ind: r0.nama + ' (TW I: ' + fmtOptVal(tw.tw1) + (r0.unit || '') + ' vs Target: ' + formatNumberID(r0.target) + (r0.unit || '') + ')',
+                sop: 'SOP ' + r0.nama, aud: 'Tim Auditor Lintas Klaster', jdw: 'Mei & Nov ' + yr, mtd: isImpel ? 'Observasi SOP' : 'Simulasi Prosedur'
             });
         }
     });
-
     return rows;
 }
 
-// DERIVASI RELASIONAL BERANTAI
-function buildDerivedImplementasiRows(plan5w2h, tabObj) {
-    return (plan5w2h || []).map(function (p) {
-        return {
-            id: nextUid('imp'), planId: p.id, kodeAkar: p.kodeAkar || '',
-            akarRef: p.akarRef || getFullAkarDisplay(tabObj, p.kodeAkar),
-            what: p.what || '', why: p.why || '', when: p.when || '', where: p.where || '',
-            who: p.who || '', how: p.how || '', frekuensi: 'Sesuai Jadwal',
-            realisasiBiaya: parseFloat(p.estimasiBiaya) || 0, sumberDana: p.sumberDana || 'BLUD / Swadaya',
-            hasilPelaksanaan: 'Telah dilaksanakan sesuai rencana 5W+2H dan terdokumentasi (UDNF).',
-            capaianAngka: parseFloat(p.interTarget) || 100, capaianSatuan: p.interSatuan || '%',
-            capaianUraian: p.intermediateTarget || 'Tercapai sesuai Intermediate Target'
-        };
-    });
-}
-
-function buildDerivedMonitoringChecklist(implRows) {
-    return (implRows || []).map(function (im) {
-        return {
-            id: nextUid('chk'), implId: im.id, kodeAkar: im.kodeAkar || '', akarRef: im.akarRef || '',
-            kegiatan: im.what || '', tepatWaktu: true, tepatSasaran: true, tepatTempat: true, tepatMetode: true,
-            hambatan: 'Tidak ada hambatan berarti'
-        };
-    });
-}
-
-function buildDerivedEvaluasiIntermediate(plan5w2h, implRows) {
-    var byPlan = {}, byCode = {};
-    (implRows || []).forEach(function (im) { if (im.planId) byPlan[im.planId] = im; if (im.kodeAkar) byCode[String(im.kodeAkar).toUpperCase()] = im; });
-    return (plan5w2h || []).map(function (p) {
-        var m = byPlan[p.id] || byCode[String(p.kodeAkar || '').toUpperCase()];
-        var seb = parseFloat(p.interSebelum) || 0, tgt = parseFloat(p.interTarget) || 100;
-        var ses = m ? (parseFloat(m.capaianAngka) || tgt) : tgt;
-        return { id: nextUid('evi'), planId: p.id, kodeAkar: p.kodeAkar || '', akarRef: p.akarRef || '', namaAkar: p.intermediateTarget || p.akarRef || p.what || '', sebelum: seb, target: tgt, sesudah: ses, satuan: p.interSatuan || '%', tercapai: ses >= tgt, keterangan: m ? (m.capaianUraian || 'Tercapai') : 'Dievaluasi sesuai capaian' };
-    });
-}
-
-function buildDerivedSdcaRows(implRows, evalObj) {
-    var interMap = {};
-    ((evalObj && evalObj.intermediate) || []).forEach(function (ev) { if (ev.kodeAkar) interMap[String(ev.kodeAkar).toUpperCase()] = ev; });
-    var elig = (implRows || []).filter(function (im) { var ev = interMap[String(im.kodeAkar || '').toUpperCase()]; return !ev || ev.tercapai !== false; });
-    if (!elig.length) elig = implRows || [];
-    return elig.map(function (im) {
-        var cw = String(im.what || 'Kegiatan Perbaikan').trim();
-        return { id: nextUid('sdca'), implId: im.id, kodeAkar: im.kodeAkar || '', akarRef: im.akarRef || '', rencanaBerhasil: cw, jenisDokumen: 'SK & SOP Baru', namaDokumen: 'SK dan SOP ' + cw, ringkasanStandar: im.how || 'Pelaksanaan baku berkala.', pj: im.who || 'PJ Terkait', jadwalMonevSdca: 'Bulanan (Lokmin)', status: 'Ditetapkan' };
-    });
-}
-
 // ==========================================================================
-// RINGKASAN EKSEKUTIF OTOMATIS PER TAB (13 TAB)
+// RINGKASAN EKSEKUTIF OTOMATIS SESUAI PERIODE AKTIF (TW I / II / III / TAHUNAN)
 // ==========================================================================
 
-function computeMonevStats(tabObj) {
-    var rs = (tabObj && tabObj.monitoring && tabObj.monitoring.monthlyRows) || [];
-    var sum = 0, cnt = 0, met = 0, twS = [0, 0, 0, 0], twC = [0, 0, 0, 0];
+function computePeriodStats(monthlyRows, periodKey) {
+    var pm = getPeriodMeta(periodKey || currentPeriod), rs = monthlyRows || [];
+    var sum = 0, cnt = 0, met = 0;
     rs.forEach(function (r) {
-        var x = calcMonevTriwulan(r);
-        ['tw1', 'tw2', 'tw3', 'tw4'].forEach(function (k, i) { if (x[k] !== null) { twS[i] += x[k]; twC[i]++; } });
-        if (x.thn !== null) { sum += x.thn; cnt++; if (x.thn >= (parseFloat(r.target) || 0)) met++; }
+        var tw = calcMonevTriwulan(r, pm.key);
+        if (tw.activeVal !== null) {
+            sum += tw.activeVal; cnt++;
+            if (tw.activeVal >= (parseFloat(r.target) || 0)) met++;
+        }
     });
-    return {
-        total: rs.length, measured: cnt, met: met,
-        avg: cnt ? formatNumberID(sum / cnt, 1) : '-',
-        tw: twS.map(function (s, i) { return twC[i] ? formatNumberID(s / twC[i], 1) : '-'; })
-    };
+    return { total: rs.length, measured: cnt, met: met, avg: cnt ? formatNumberID(sum / cnt, 1) : '-' };
 }
 
-function buildAutoExecSummaryData(tabId) {
-    var t = getTabDef(tabId), c = state.cfg;
+function buildAutoExecSummaryData(tabId, periodKey) {
+    var pm = getPeriodMeta(periodKey || currentPeriod), t = getTabDef(tabId), c = state.cfg;
+
     if (tabId === 'induk') {
         var mods = MUTU_TABS.filter(function (x) { return !x.isInduk; });
         var filled = mods.filter(function (x) { return isTabFilled(x.id); }).length;
-        var inms = collectCumulativeInmRows();
+        var inms = collectCumulativeInmRows(pm.key);
         var inmOk = inms.filter(function (x) { return x.status === 'Tercapai'; }).length;
         var imppWin = (state.induk.imppSel || []).find(function (x) { return x.sepakat; }) || (state.induk.imppSel || [])[0];
-        var sdcaTot = mods.reduce(function (a, x) { return a + ((state.tabs[x.id].standarBaru.rows || []).length); }, 0);
+        var imppR0 = (state.induk.imppMonthly || [])[0];
+        var imppTw = imppR0 ? calcMonevTriwulan(imppR0, pm.key) : null;
         var auT = (state.tabs.audit && state.tabs.audit.specs.aud_tem) || [];
         var auCl = auT.filter(function (x) { return /closed/i.test(x.ver || ''); }).length;
+        var pdsaTot = mods.reduce(function (a, x) { return a + ((state.tabs[x.id].pdsaRows || []).length); }, 0);
+
         var rowsI = [
-            ['Konsolidasi 12 Tim Mutu', filled + '/12 Tim Mutu Terisi (5 Klaster ILP, PPI, KP, MFK, K3, ManRisk, SKM & Audit Internal)'],
-            ['Kumulatif 6 INM Nasional', inmOk + '/6 INM mencapai target PMK 30/2022 (ditarik otomatis dari K2, K4, PPI, KP & SKM)'],
-            ['IMPP Kesepakatan Semua Tim', imppWin ? (imppWin.kandidat + ' [' + imppWin.skor + ']') : 'Belum ditetapkan'],
-            ['Risiko, Keselamatan & SKM', (state.tabs.manrisk.specs.mr_reg || []).length + ' Profil Risiko | ' + (state.tabs.mfk.specs.mfk_hva || []).length + ' HVA | ' + (state.tabs.k3.specs.k3_hra || []).length + ' HRA | ' + (state.tabs.kp.specs.kp_ikp || []).length + ' IKP'],
-            ['Audit Internal & Standar SDCA', 'Temuan Audit Closed: ' + auCl + '/' + auT.length + ' | Total ' + sdcaTot + ' Dokumen SK/SOP Standar Baru (SDCA)']
+            ['Periode & Kelengkapan Tim', pm.label + ' ' + c.tahun + ' | ' + filled + '/12 Tim Mutu Terisi'],
+            ['Kumulatif 6 INM Nasional', inmOk + '/6 INM mencapai target PMK 30/2022 pada ' + pm.short + ' (ditarik dari K2, K4, PPI, KP & SKM)'],
+            ['IMPP Kesepakatan Semua Tim', (imppWin ? imppWin.kandidat : '-') + (imppTw ? (' | Capaian ' + pm.short + ': ' + fmtOptVal(imppTw.activeVal) + '% (Tgt >= ' + imppR0.target + '%)') : '')],
+            ['Instrumen Mandatori Akreditasi', (state.tabs.manrisk.specs.mr_reg || []).length + ' Profil Risiko | ' + (state.tabs.manrisk.specs.mr_fmea || []).length + ' FMEA | ' + (state.tabs.mfk.specs.mfk_hva || []).length + ' HVA | ' + (state.tabs.k3.specs.k3_hra || []).length + ' HRA | ' + (state.tabs.kp.specs.kp_ikp || []).length + ' IKP'],
+            ['Audit SOP & Tindak Lanjut PDSA', 'Temuan Audit Closed: ' + auCl + '/' + auT.length + ' | Total ' + pdsaTot + ' Aksi Perbaikan PDSA Lintas Tim']
         ];
         return {
             rows: rowsI,
-            autoText: 'Laporan Induk Mutu ' + c.puskesmas + ' Tahun ' + c.tahun + ' menyatukan ' + rowsI[0][1] + '. Sebanyak ' + rowsI[1][1] + ', dengan IMPP terpilih "' + (imppWin ? imppWin.kandidat : '-') + '", serta ' + rowsI[4][1] + '.'
+            autoText: 'Laporan Induk Mutu ' + pm.docTag + ' ' + c.puskesmas + ' Tahun ' + c.tahun + ' mengonsolidasikan ' + filled + '/12 Tim Mutu. Pada ' + pm.short + ', sebanyak ' + inmOk + '/6 INM memenuhi standar nasional PMK 30/2022, IMPP terpilih mencapai ' + (imppTw ? fmtOptVal(imppTw.activeVal) + '%' : '-') + ', serta ' + auCl + '/' + auT.length + ' temuan Audit Internal berstatus Closed.'
         };
     }
 
-    var d = state.tabs[tabId], mv = computeMonevStats(d), uMeta = getUsgRankedMeta(d.usg);
-    var topProb = uMeta.topIdx >= 0 ? d.usg.rows[uMeta.topIdx].masalah : (d.perumusan.rumusanMasalah || '-');
-    var tema = d.perumusan.temaPerbaikan || '-';
-    var eg = (d.evaluasi && d.evaluasi.initialGoal) || {};
-    var evStr = (eg.sebelum || eg.sesudah) ? (formatNumberID(eg.sebelum) + (eg.satuan || '') + ' → ' + formatNumberID(eg.sesudah) + (eg.satuan || '') + ' (Target ' + formatNumberID(eg.target) + (eg.satuan || '') + ')') : '-';
-    var trStr = 'TW I: ' + mv.tw[0] + ' | TW II: ' + mv.tw[1] + ' | TW III: ' + mv.tw[2] + ' | TW IV: ' + mv.tw[3] + ' (Thn: ' + mv.avg + ')';
-    var inmStr = (d.specs.inm_tim || []).map(function (x) { return x.judul + ' (' + x.cap + ')'; }).join('; ');
+    var d = state.tabs[tabId], st = computePeriodStats(d.monthlyRows, pm.key);
+    var twEv = (d.triwulanEval && d.triwulanEval[pm.twCount - 1]) || {};
+    var ketOk = [twEv.tepatWaktu, twEv.tepatMetode, twEv.tepatSasaran, twEv.tepatTempat].filter(Boolean).length;
     var rows = [
-        ['Ruang Lingkup & Mandatori', t.nama + (inmStr ? ' | INM Melekat: ' + inmStr : '')],
-        ['Prioritas #1 & Tema Perbaikan', topProb + ' | Tema: ' + tema],
-        ['Indikator Mutu Ditetapkan', (d.profilIndikator && d.profilIndikator[0] ? d.profilIndikator[0].judul + ' (Target: ' + d.profilIndikator[0].target + ')' : d.initialGoal.labelIndikator || '-')],
-        ['Tren Capaian TW I–IV', trStr + ' | Laporan Rutin Mandatori: ' + (t.rutinSecs || []).length + ' jenis'],
-        ['Evaluasi & Standar SDCA', evStr + ' | ' + (d.plan5w2h || []).length + ' Plan 5W+2H & ' + (d.standarBaru.rows || []).length + ' SK/SOP SDCA']
+        ['Periode & Tim Pelaksana', pm.label + ' ' + c.tahun + ' | ' + t.nama],
+        ['Capaian Indikator (' + pm.short + ')', st.met + '/' + st.measured + ' indikator mencapai target (Rata-rata ' + pm.short + ': ' + st.avg + ')'],
+        ['Instrumen & Laporan Rutin', (t.mandSecs || []).length + ' Instrumen Mandatori | ' + (t.rutinSecs || []).length + ' Laporan Rutin Melekat Tim'],
+        ['Ketepatan & Pengendalian ' + pm.short, ketOk + '/4 aspek ketepatan terpenuhi | ' + (d.pdsaRows || []).length + ' Aksi Perbaikan PDSA tercatat'],
+        ['Fokus Tindak Lanjut', (twEv.caraMengatasi || d.rekomendasiSop || 'Pertahankan pemantauan rutin dan audit kepatuhan SOP.').slice(0, 140)]
     ];
     return {
         rows: rows,
-        autoText: 'Ringkasan ' + t.nama + ' ' + c.puskesmas + ' Tahun ' + c.tahun + ': masalah prioritas #1 diintervensi melalui tema "' + tema + '" dengan tren capaian ' + trStr + ' (Evaluasi: ' + evStr + ') serta pembakuan ' + (d.standarBaru.rows || []).length + ' SK/SOP Standar Baru (SDCA).'
+        autoText: 'Laporan ' + pm.docTag + ' ' + t.nama + ' ' + c.puskesmas + ' Tahun ' + c.tahun + ' mencatat ' + st.met + '/' + st.measured + ' indikator mencapai target pada ' + pm.short + ' (rata-rata ' + st.avg + ') dengan ' + ketOk + '/4 aspek ketepatan pelaksanaan terpenuhi. ' + (twEv.kesimpulan || '')
     };
 }
 
 // ==========================================================================
-// PEMBENTUK STATE DEFAULT v3.0 (ORIENTASI DEFAULT PORTRAIT + EVALUASI TW I–IV)
+// PEMBENTUK STATE DEFAULT v4.0 (RINGKAS, MURNI AKREDITASI, 1 SECTION/BAB)
 // ==========================================================================
 
-function createDefaultPqcdsmeItems() {
-    return PQCDSME_DEFS.map(function (def) { return { kode: def.kode, relevansi: 'Terkait Langsung', kondisiSaatIni: '', targetKontribusi: '' }; });
-}
-
-function createDefaultTimelineRows(pjName) {
+function createDefaultTriwulanEval(yr) {
+    yr = yr || '2027';
     return [
-        ['Bab I', 'Pendahuluan & Pengumpulan Data Dasar'],
-        ['Bab II', 'Sumber Masalah, Mandatori Tim & Prioritas USGF'],
-        ['Bab III', 'Tema, Profil Indikator Mutu, PQCDSME, 5 Whys & Verifikasi'],
-        ['Bab IV', 'Solusi CARL, Rencana 5W+2H & Initial Goal'],
-        ['Bab V', 'Implementasi Perbaikan & Mitigasi (Do)'],
-        ['Bab VI', 'Monitoring Bulanan, Laporan Rutin & Evaluasi TW I–IV (Check)'],
-        ['Bab VII', 'Evaluasi Tahunan (Pareto & Analisis Dampak)'],
-        ['Bab VIII', 'Penetapan Standar Baru (SDCA) & Prototype']
-    ].map(function (b) {
-        return { bab: b[0], tahapan: b[1], pj: pjName || '', planSlots: new Array(12).fill(false), actualSlots: new Array(12).fill(false), status: 'Tepat Waktu', catatan: '', catatanRealisasi: '' };
-    });
-}
-
-function createDefaultTriwulanEval() {
-    return ['Triwulan I (Jan–Mar)', 'Triwulan II (Apr–Jun)', 'Triwulan III (Jul–Sep)', 'Triwulan IV (Okt–Des)'].map(function (lbl, i) {
+        'Triwulan I (Jan–Mar ' + yr + ')',
+        'Triwulan II (Apr–Jun ' + yr + ')',
+        'Triwulan III (Jul–Sep ' + yr + ')',
+        'Triwulan IV (Okt–Des ' + yr + ')'
+    ].map(function (lbl, i) {
         return {
             tw: 'TW ' + ROMAN_NUMERALS[i], periode: lbl,
             tepatWaktu: true, tepatMetode: true, tepatSasaran: true, tepatTempat: true,
@@ -914,59 +510,30 @@ function createEmptyTabState(tDef) {
     (tDef.rutinSecs || []).forEach(function (k) { rutin[k] = []; });
     return {
         id: tDef.id,
-        judul: 'PROGRAM, ANALISIS MUTU & MONITORING EVALUASI ' + tDef.nama.toUpperCase(),
+        judul: 'LAPORAN PROGRAM MUTU ' + tDef.nama.toUpperCase(),
         subjudul: tDef.reg,
         pj: tDef.pj || '',
         penyusun: tDef.pj || '',
         tanggal: getTodayISO(),
-        executionMode: 'individu',
-        team: { namaTim: '', members: [] },
         ringkasanNarasi: '',
         opts: { showCover: true, showKop: true, showPengesahan: true, showDaftarIsi: true, showRingkasan: true, showTtdAkhir: true, showTtdDinkes: false, showFooter: true },
-        approvals: { tema: true, akar: true, planning: true, evaluasi: true, sdca: true },
-        // DEFAULT PORTRAIT UNTUK MAYORITAS BAB & TABEL; LANDSCAPE HANYA YANG BERKOLOM LEBAR
+        // DEFAULT PORTRAIT; LANDSCAPE HANYA UNTUK TABEL 12 BULAN, PROFIL 10 KOLOM, HVA, FMEA & RENCANA/TEMUAN AUDIT
         orientasi: {
-            bab1: 'portrait', bab2: 'portrait', bab3: 'portrait', bab4: 'portrait',
-            bab5: 'portrait', bab6: 'portrait', bab7: 'portrait', bab8: 'portrait', bab9: 'portrait',
-            tqm_tl_plan: 'landscape', tqm_akar: 'landscape', tqm_5w2h: 'landscape',
-            profil_mutu: 'landscape', monev_monthly: 'landscape', prototype: 'landscape',
-            timeline: 'landscape', meetings: 'landscape', sec_mfk_hva: 'landscape',
-            sec_mr_fmea: 'landscape', sec_aud_rnc: 'landscape', sec_aud_tem: 'landscape'
+            bab1: 'portrait', bab2: 'portrait', bab3: 'portrait', bab4: 'portrait', bab5: 'portrait',
+            profil_mutu: 'landscape', monev_monthly: 'landscape',
+            sec_mfk_hva: 'landscape', sec_mr_fmea: 'landscape', sec_aud_rnc: 'landscape', sec_aud_tem: 'landscape'
         },
-        // KONTROL SAMBUNG / PISAH HALAMAN PER SUB-BAB & TABEL (false = terpisah halaman secara default)
-        joins: {},
-        pendahuluan: { latarBelakang: '', tujuan: '', manfaat: '', dasarHukum: '' },
+        joins: {}, // Default antar sub-bab dalam 1 bab sudah 1 section flow; tombol Sambung/Hal. Baru tersedia bila user ingin ubah manual
+        pendahuluan: { latarBelakang: '', tujuan: '', dasarHukum: '' },
+        profilIndikator: [],
         specs: specs,
+        monthlyRows: [],
         rutin: rutin,
-        profilIndikator: [], // Lahir di Bab III dari Tema Prioritas
-        potensial: [],
-        identifikasi: [],
-        usg: { method: 'usgf', formula: 'sum', rows: [] },
-        perumusan: { usgTopId: '', rumusanMasalah: '', temaPerbaikan: '', judulPerbaikan: '' },
-        pqcdsme: { show: true, ringkasan: '', items: createDefaultPqcdsmeItems() },
-        timeline: { showPlan: true, showRealisasi: true, periodLabels: MONTH_SHORT.slice(), ringkasanRealisasi: '', rows: createDefaultTimelineRows(tDef.pj) },
-        akar: { method: 'fishbone', head: '', treeDampak: '', branches: [] },
-        ngt: { enabled: false, pickMode: 'half_n', customCount: 3, rows: [], catatan: '' },
-        verifikasi: { needTest: true, method: 'lapangan', rows: [], kesimpulan: '' },
-        solusi: [],
-        plan5w2h: [],
-        initialGoal: { labelIndikator: '', baselineNum: 0, targetNum: 100, unit: '%', smart: { s: '', m: '', a: '', r: '', t: '' }, smartNarasi: '' },
-        implementasi: { ringkasan: '', rows: [] },
-        monitoring: {
-            monthlyRows: [], checklist: [],
-            triwulanEval: createDefaultTriwulanEval(),
-            showChart: true, chartType: 'control', chartTitle: '', chartUnit: '%',
-            kesimpulan: '', rtl: ''
-        },
-        evaluasi: {
-            intermediate: [],
-            initialGoal: { uraian: '', sebelum: 0, target: 100, sesudah: 0, satuan: '%', tercapai: true },
-            statusBerhasil: true, hambatanKategori: [], hambatanDetail: '', rencanaPerbaikanUlang: '',
-            kesimpulan: '', dampakPositif: '', peluangPengembangan: '', dampakNegatif: '', upayaMitigasi: ''
-        },
-        standarBaru: { pernyataan: '', rows: [] },
-        prototype: { show: true, judul: '', inputKondisi: [], langkahInovasi: [], outputMutu: [], outcomeDampak: [], narasi: '' },
-        teamMeetings: { show: true, catatan: '', rows: [] },
+        showChart: true,
+        chartType: 'control',
+        triwulanEval: createDefaultTriwulanEval('2027'),
+        pdsaRows: [], // Analisis & Tindak Lanjut PDSA Ringkas (Indikator/Temuan, Capaian vs Target, Penyebab, RTL & PJ, Evaluasi)
+        rekomendasiSop: '', // Khusus rekomendasi/revisi SOP nyata di akhir tahun
         penutup: '',
         lampirans: []
     };
@@ -975,19 +542,19 @@ function createEmptyTabState(tDef) {
 function createEmptyIndukState() {
     return {
         judul: 'LAPORAN INDUK PROGRAM MUTU, KESELAMATAN PASIEN & AUDIT INTERNAL PUSKESMAS',
-        subjudul: 'Konsolidasi 12 Tim Mutu, Penetapan IMPP Kesepakatan Semua Tim & Rekap Kumulatif 6 INM',
+        subjudul: 'Konsolidasi 12 Tim Mutu, Penetapan & Monev IMPP serta Rekap Kumulatif 6 INM Nasional',
         tanggal: getTodayISO(),
         penyusun: 'Ketua Tim Mutu & Seluruh Tim Mutu UPTD Puskesmas Jambesari',
         ringkasanNarasi: '',
         opts: { showCover: true, showKop: true, showPengesahan: true, showDaftarIsi: true, showRingkasan: true, showTtdAkhir: true, showTtdDinkes: false, showFooter: true },
-        orientasi: { i1: 'portrait', i2: 'landscape', i3: 'portrait', i4: 'portrait', i5: 'portrait', i6: 'portrait', i_impp_prof: 'landscape', i_sdca: 'landscape' },
+        orientasi: { i1: 'portrait', i2: 'landscape', i3: 'portrait', i4: 'portrait', i5: 'portrait', i_impp_prof: 'landscape', i_impp_mv: 'landscape' },
         joins: {},
         imppSel: [],
         imppProfil: [],
         imppMonthly: [],
         analisisIlp: '',
-        evaluasiTahunan: '',
-        rekomendasiRtl: '',
+        evaluasiPeriode: '',
+        rekomendasiRtm: '',
         penutup: '',
         lampirans: []
     };
@@ -1016,7 +583,7 @@ function isTabFilled(tabId) {
     var d = state && state.tabs && state.tabs[tabId];
     if (!d) return false;
     return !!(d.pendahuluan && (d.pendahuluan.latarBelakang || '').trim()) ||
-        (d.plan5w2h || []).some(function (p) { return (p.what || '').trim() !== ''; }) ||
+        (d.monthlyRows || []).some(function (r) { return (r.nama || '').trim() !== ''; }) ||
         Object.keys(d.specs || {}).some(function (k) { return (d.specs[k] || []).length > 0; });
 }
 
@@ -1036,36 +603,21 @@ function _clearObjTextOnly(obj, preserve) {
 function clearTabTextPreserveStructure(tabId) {
     if (tabId === 'induk') {
         var ind = state.induk;
-        ind.ringkasanNarasi = ''; ind.analisisIlp = ''; ind.evaluasiTahunan = ''; ind.rekomendasiRtl = ''; ind.penutup = '';
+        ind.ringkasanNarasi = ''; ind.analisisIlp = ''; ind.evaluasiPeriode = ''; ind.rekomendasiRtm = ''; ind.penutup = '';
         (ind.imppSel || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
         (ind.imppProfil || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
         (ind.imppMonthly || []).forEach(function (r) { r.nama = ''; r.target = 0; r.months = new Array(12).fill(''); });
         return;
     }
     var d = state.tabs[tabId]; if (!d) return;
-    d.ringkasanNarasi = ''; d.pendahuluan = { latarBelakang: '', tujuan: '', manfaat: '', dasarHukum: '' };
+    d.ringkasanNarasi = ''; d.pendahuluan = { latarBelakang: '', tujuan: '', dasarHukum: '' };
+    (d.profilIndikator || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
     Object.keys(d.specs || {}).forEach(function (k) { (d.specs[k] || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kd: 1, kode: 1 }); }); });
     Object.keys(d.rutin || {}).forEach(function (k) { (d.rutin[k] || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); }); });
-    (d.profilIndikator || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
-    ['potensial', 'identifikasi', 'solusi', 'plan5w2h'].forEach(function (p) { (d[p] || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kodeAkar: 1 }); }); });
-    (d.usg.rows || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
-    d.perumusan = { usgTopId: '', rumusanMasalah: '', temaPerbaikan: '', judulPerbaikan: '' };
-    d.pqcdsme.ringkasan = ''; (d.pqcdsme.items || []).forEach(function (it) { it.kondisiSaatIni = ''; it.targetKontribusi = ''; });
-    d.timeline.ringkasanRealisasi = ''; (d.timeline.rows || []).forEach(function (r) { r.planSlots = r.planSlots.map(function () { return false; }); r.actualSlots = r.actualSlots.map(function () { return false; }); r.catatan = ''; r.catatanRealisasi = ''; });
-    d.akar.head = ''; d.akar.treeDampak = ''; (d.akar.branches || []).forEach(function (b) { _clearObjTextOnly(b, { id: 1, kode: 1, kategori: 1 }); });
-    d.verifikasi.kesimpulan = ''; (d.verifikasi.rows || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, branchId: 1, kode: 1, kategori: 1 }); });
-    d.initialGoal = { labelIndikator: '', baselineNum: 0, targetNum: 100, unit: '%', smart: { s: '', m: '', a: '', r: '', t: '' }, smartNarasi: '' };
-    d.implementasi.ringkasan = ''; (d.implementasi.rows || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kodeAkar: 1 }); });
-    (d.monitoring.monthlyRows || []).forEach(function (r) { r.nama = ''; r.target = 0; r.months = new Array(12).fill(''); });
-    (d.monitoring.checklist || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kodeAkar: 1 }); });
-    (d.monitoring.triwulanEval || []).forEach(function (r) { r.kesimpulan = ''; r.hambatan = ''; r.caraMengatasi = ''; });
-    d.monitoring.kesimpulan = ''; d.monitoring.rtl = '';
-    (d.evaluasi.intermediate || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kodeAkar: 1 }); });
-    d.evaluasi.initialGoal = { uraian: '', sebelum: 0, target: 100, sesudah: 0, satuan: '%', tercapai: true };
-    d.evaluasi.kesimpulan = ''; d.evaluasi.dampakPositif = ''; d.evaluasi.peluangPengembangan = ''; d.evaluasi.dampakNegatif = ''; d.evaluasi.upayaMitigasi = '';
-    d.standarBaru.pernyataan = ''; (d.standarBaru.rows || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1, kodeAkar: 1 }); });
-    d.prototype.judul = ''; d.prototype.inputKondisi = []; d.prototype.outputMutu = []; d.prototype.outcomeDampak = []; d.prototype.narasi = '';
-    d.penutup = '';
+    (d.monthlyRows || []).forEach(function (r) { r.nama = ''; r.target = 0; r.months = new Array(12).fill(''); });
+    (d.triwulanEval || []).forEach(function (r) { r.kesimpulan = ''; r.hambatan = ''; r.caraMengatasi = ''; });
+    (d.pdsaRows || []).forEach(function (r) { _clearObjTextOnly(r, { id: 1 }); });
+    d.rekomendasiSop = ''; d.penutup = '';
 }
 
 function clearAllTextPreserveStructure() { MUTU_TABS.forEach(function (t) { clearTabTextPreserveStructure(t.id); }); }
