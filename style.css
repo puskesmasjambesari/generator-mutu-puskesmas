@@ -1085,6 +1085,83 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* ============================================================ */
+/* TAMBAHAN GAYA v4.1: FILL INM/IMPP, LABEL & ANTI-OVERFLOW     */
+/* ============================================================ */
+.doc-content-table tr.row-inm td {
+    background: #fef3c7 !important;
+}
+
+.doc-content-table tr.row-impp td {
+    background: #dbeafe !important;
+}
+
+.doc-content-table tr.row-impel td {
+    background: #f0fdf4 !important;
+}
+
+.cat-badge {
+    display: inline-block;
+    font-size: 6.8pt;
+    font-weight: bold;
+    padding: 0.6px 4px;
+    border-radius: 3px;
+    border: 0.6pt solid #334155;
+    margin-right: 3px;
+    vertical-align: middle;
+    line-height: 1.2;
+}
+
+.cat-badge.is-inm   { background: #fde68a !important; color: #78350f !important; border-color: #d97706; }
+.cat-badge.is-impp  { background: #bfdbfe !important; color: #1e3a8a !important; border-color: #2563eb; }
+.cat-badge.is-impel { background: #bbf7d0 !important; color: #065f46 !important; border-color: #059669; }
+.cat-badge.is-teknis { background: #e2e8f0 !important; color: #1e293b !important; border-color: #64748b; }
+
+/* PROTEKSI ANTI-OVERFLOW TABEL PADA HALAMAN PORTRAIT */
+.doc-page:not(.is-landscape) .doc-content-table {
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed;
+}
+
+.doc-page:not(.is-landscape) .doc-content-table th,
+.doc-page:not(.is-landscape) .doc-content-table td {
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.doc-content-table.is-portrait-compact th,
+.doc-content-table.is-portrait-compact td {
+    font-size: calc(var(--doc-font-size) - 2.6pt) !important;
+    padding: 1.8px 2.2px !important;
+    line-height: 1.12 !important;
+}
+
+.doc-content-table.is-portrait-ultra th,
+.doc-content-table.is-portrait-ultra td {
+    font-size: calc(var(--doc-font-size) - 3.4pt) !important;
+    padding: 1.3px 1.6px !important;
+    line-height: 1.08 !important;
+}
+
+.table-scale-wrap {
+    width: 100%;
+    overflow: hidden;
+}
+
+.rtm-box-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 2.2mm;
+}
+
+.rtm-box-meta td {
+    border: 0.7pt solid #000000;
+    padding: 2.2px 4px;
+    font-size: calc(var(--doc-font-size) - 1.5pt);
+    line-height: 1.22;
+}
+
+/* ============================================================ */
 /* MEDIA PRINT PRESISI: CAMPURAN PORTRAIT & LANDSCAPE           */
 /* ============================================================ */
 @media print {
