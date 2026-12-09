@@ -1,9 +1,10 @@
 // ==========================================================================
-// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.1 by Anwar Hidayat
+// GENERATOR MUTU AKREDITASI PUSKESMAS PRO v4.2 by Anwar Hidayat
 // FILE 3/8 JS: js/mutu-presets.js
-// Fokus: Preset Lengkap 13 Tab Murni Akreditasi (Label INM/IMPP/IMPEL),
-//        Pemisahan Profil/Target (Bab II) vs Capaian (Bab III) di KP & SKM,
-//        Audit Internal SOP (INM, IMPP, IMPEL), & RTM I–IV Otomatis 12 Tab
+// Fokus: Preset Lengkap 13 Tab yang 100% Berkesinambungan End-to-End:
+//        Bab II (Profil/Mandatori) -> Bab III (Bulanan/Rutin) ->
+//        Bab IV (TW I -> TW II -> TW III -> Tahunan & RTL) -> Lampiran ->
+//        Audit Internal (Otomatis Tarik 12 Tab) -> Laporan Induk & RTM
 // ==========================================================================
 
 function _populateTeamAccredPreset(tabId, cfg) {
@@ -18,10 +19,12 @@ function _populateTeamAccredPreset(tabId, cfg) {
     d.pj = cfg.pj || t.pj;
     d.penyusun = cfg.pj || t.pj;
     d.tanggal = getTodayISO();
+    d.ringkasanNarasi = '';
+    d.ringkasanByPeriod = { tw1: '', tw2: '', tw3: '', tahunan: '' };
 
     d.pendahuluan = {
         latarBelakang: 'Penyelenggaraan ' + t.nama + ' di ' + pusk + ' dilaksanakan untuk memenuhi standar akreditasi FKTP sesuai ' + t.reg + '. Laporan ini merangkum profil dan target indikator mutu, asesmen mandatori tim, capaian bulanan dan triwulanan, laporan kegiatan rutin melekat, serta analisis hambatan dan rencana tindak lanjut (RTL) secara berkesinambungan dari Triwulan I hingga Akhir Tahun ' + yr + '.',
-        tujuan: '1. Memantau capaian indikator mutu dan pelaksanaan kegiatan mandatori ' + t.nama + ' secara berkala (bulanan, triwulanan, dan tahunan).\n2. Mengidentifikasi kesenjangan capaian maupun hambatan lapangan secara dini agar segera ditindaklanjuti secara terukur.\n3. Menyediakan dokumen bukti akuntabel sebagai bahan konsolidasi Laporan Induk Ketua Tim Mutu dan Rapat Tinjauan Manajemen (RTM).',
+        tujuan: '1. Memantau capaian indikator mutu dan pelaksanaan kegiatan mandatori ' + t.nama + ' secara berkala (bulanan, triwulanan, dan tahunan).\n2. Mengidentifikasi kesenjangan capaian maupun hambatan lapangan secara dini agar segera ditindaklanjuti secara terukur antar triwulan.\n3. Menyediakan dokumen bukti akuntabel sebagai bahan konsolidasi Laporan Induk Ketua Tim Mutu, Audit Internal, dan Rapat Tinjauan Manajemen (RTM).',
         dasarHukum: '1. Undang-Undang Nomor 17 Tahun 2023 tentang Kesehatan.\n2. Peraturan Menteri Kesehatan Nomor 19 Tahun 2024 tentang Penyelenggaraan Puskesmas (ILP).\n3. Peraturan Menteri Kesehatan Nomor 34 Tahun 2022 tentang Akreditasi Puskesmas & Kepmenkes Nomor 165 Tahun 2023.\n4. ' + t.reg + '.'
     };
 
@@ -45,57 +48,56 @@ function _populateTeamAccredPreset(tabId, cfg) {
     d.showChart = true;
     d.chartType = 'control';
 
-    var r0 = d.monthlyRows[0];
-    var tw = r0 ? calcMonevTriwulan(r0, 'tahunan') : { tw1: cfg.base, tw2: cfg.target, tw3: cfg.target, tw4: cfg.target };
-    var tgtStr = formatNumberID(cfg.target) + u;
-
     d.triwulanEval = [
         {
             tw: 'TW I', periode: 'Triwulan I (Jan–Mar ' + yr + ')',
             tepatWaktu: true, tepatMetode: true, tepatSasaran: false, tepatTempat: true,
-            kesimpulan: 'Capaian rata-rata TW I pada ' + cfg.indikator + ' sebesar ' + fmtOptVal(tw.tw1) + u + ' (target ' + tgtStr + '). Implementasi awal berjalan baik, namun kepatuhan pada petugas dinas shift belum merata.',
-            hambatan: 'Sebagian petugas shift/baru belum tersosialisasi seragam terkait instrumen pengukuran dan jadwal setor laporan bulanan.',
-            caraMengatasi: 'Melaksanakan pendampingan singkat 10 menit per shift, menyeragamkan formulir pengukuran, dan mempublikasikan capaian di Lokmin April.'
+            kesimpulan: '',
+            hambatan: cfg.hambatanTw1 || 'Sebagian petugas shift/baru belum tersosialisasi seragam terkait instrumen pengukuran dan jadwal setor laporan bulanan.',
+            caraMengatasi: cfg.rtlTw1 || 'Pendampingan singkat 10 menit per shift, penyeragaman formulir pengukuran, dan publikasi capaian di Lokmin April.'
         },
         {
             tw: 'TW II', periode: 'Triwulan II (Apr–Jun ' + yr + ')',
             tepatWaktu: true, tepatMetode: true, tepatSasaran: true, tepatTempat: true,
-            kesimpulan: 'Capaian rata-rata TW II meningkat menjadi ' + fmtOptVal(tw.tw2) + u + ' (target ' + tgtStr + '). Hambatan adaptasi TW I teratasi melalui pendampingan shift dan supervisi rutin PJ.',
-            hambatan: 'Pada jam puncak kunjungan Senin pagi masih ditemukan keterlambatan pencatatan dan kebutuhan pengisian ulang sarana bantu.',
-            caraMengatasi: 'Menetapkan petugas cadangan (back-up) saat jam sibuk, cek kesiapan sarana saat operan shift, serta mengusulkan buffer stock via BLUD.'
+            kesimpulan: '',
+            hambatan: cfg.hambatanTw2 || 'Pada jam puncak kunjungan Senin pagi masih ditemukan keterlambatan pencatatan dan kebutuhan pengisian ulang sarana bantu.',
+            caraMengatasi: cfg.rtlTw2 || 'Penunjukan petugas cadangan (back-up) saat jam sibuk, cek sarana saat operan shift, dan pemenuhan buffer stock via BLUD.'
         },
         {
             tw: 'TW III', periode: 'Triwulan III (Jul–Sep ' + yr + ')',
             tepatWaktu: true, tepatMetode: true, tepatSasaran: true, tepatTempat: true,
-            kesimpulan: 'Capaian rata-rata TW III mencapai ' + fmtOptVal(tw.tw3) + u + ' (memenuhi target ' + tgtStr + ') dengan seluruh 4 aspek ketepatan pelaksanaan (waktu, metode, sasaran, tempat) terpenuhi.',
-            hambatan: 'Hambatan operasional minimal; perlu menjaga konsistensi pelaksanaan saat rotasi staf dan hari libur nasional.',
-            caraMengatasi: 'Menerapkan supervisi silang antar unit/sub-klaster serta menetapkan jadwal piket kendali mutu pada hari libur.'
+            kesimpulan: '',
+            hambatan: cfg.hambatanTw3 || 'Hambatan operasional minimal; perlu menjaga konsistensi kepatuhan SOP saat rotasi staf dan hari libur nasional.',
+            caraMengatasi: cfg.rtlTw3 || 'Supervisi silang antar unit/sub-klaster serta penjadwalan piket kendali mutu hari libur.'
         },
         {
             tw: 'TW IV', periode: 'Triwulan IV (Okt–Des ' + yr + ')',
             tepatWaktu: true, tepatMetode: true, tepatSasaran: true, tepatTempat: true,
-            kesimpulan: 'Capaian rata-rata TW IV stabil optimal sebesar ' + fmtOptVal(tw.tw4) + u + ' (memenuhi target ' + tgtStr + '). Seluruh hambatan sepanjang tahun berhasil dikendalikan dan dilaporkan pada RTM.',
-            hambatan: 'Tidak ditemukan hambatan kritis; fokus diarahkan pada pemeliharaan konsistensi SOP dan pemenuhan dukungan sarana tahun berikutnya.',
-            caraMengatasi: 'Mengusulkan pemeliharaan sarana/kalibrasi dalam RUK–RPK tahun ' + (parseInt(yr, 10) + 1) + ' dan mempertahankan monitoring bulanan.'
+            kesimpulan: '',
+            hambatan: cfg.hambatanTw4 || 'Tidak ditemukan hambatan kritis di akhir tahun; fokus diarahkan pada pemeliharaan konsistensi SOP tahun berikutnya.',
+            caraMengatasi: cfg.rtlTw4 || 'Mengunci perbaikan efektif pada SOP rutin dan mengusulkan dukungan sarana/kalibrasi dalam RUK–RPK tahun ' + (parseInt(yr, 10) + 1) + '.'
         }
     ];
 
     d.pdsaRows = (cfg.pdsaList || []).map(function (p) {
         return {
-            id: nextUid('pd'), periode: p.periode || 'TW I–II',
-            indikator: p.indikator, capaianVsTarget: p.gap,
+            id: nextUid('pd'), periode: p.periode || 'TW I–IV',
+            indikator: p.indikator, capaianVsTarget: p.gap || '',
             penyebab: p.penyebab, rtl: p.rtl, pj: p.pj || d.pj,
-            evaluasi: p.evaluasi, status: p.status || 'Tercapai'
+            evaluasi: p.evaluasi || '', status: p.status || 'Tercapai'
         };
     });
 
     d.rekomendasiSop = cfg.rekomendasiSop || ('1. Mempertahankan kepatuhan ' + (cfg.sopUtama || ('SOP ' + t.short)) + ' melalui supervisi bulanan dan pembahasan di Lokakarya Mini.\n2. Menjadwalkan orientasi ulang SOP bagi pegawai baru/rotasi serta memantau tindak lanjut pada Rapat Tinjauan Manajemen (RTM).');
     d.penutup = 'Demikian laporan pelaksanaan program mutu ' + t.nama + ' ' + pusk + ' Tahun ' + yr + ' ini disusun sebagai bentuk pertanggungjawaban kinerja tim kepada Kepala Puskesmas, bahan konsolidasi Laporan Induk Ketua Tim Mutu, serta kelengkapan telusur akreditasi.';
     d.lampirans = buildTeamInstrumentLampirans(tabId, yr);
+
+    // Pastikan seluruh lapisan Bab II -> Bab III -> Bab IV -> Lampiran sinkron sejak awal
+    pullPreviousQuartersIntoPeriod(tabId, 'tahunan');
 }
 
 // ==========================================================================
-// 1. PRESET TAB 1–5: TIM MUTU 5 KLASTER ILP (IMPEL + INM 5 di K2, INM 4 di K4, IMPP di LK)
+// 1. PRESET TAB 1–5: TIM MUTU 5 KLASTER ILP (IMPEL + INM 5, INM 4, IMPP)
 // ==========================================================================
 
 function _loadPreset5Klaster() {
@@ -110,16 +112,18 @@ function _loadPreset5Klaster() {
         indikator: '[IMPEL] Ketepatan Penyampaian Laporan Rutin Klaster <= Tgl 5', base: 82, target: 100, unit: '%', dimensi: 'Tepat Waktu',
         sopUtama: 'SOP Penyampaian & Validasi Laporan Rutin Bulanan',
         profilList: [
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[0], judul: 'Ketepatan Penyampaian Laporan Rutin Klaster <= Tgl 5 (IMPEL K1)', dimensi: 'Tepat Waktu', tujuan: 'Menjamin ketersediaan data kinerja tepat waktu sebelum Lokmin', do: 'Persentase sub-klaster yang menyetor laporan bulanan lengkap maksimal tanggal 5', num: 'Jumlah sub-klaster setor <= tgl 5', den: 'Total sub-klaster Klaster 1', target: '100%', frek: 'Bulanan / Register TU', pj: 'Kasubbag TU' },
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[0], judul: 'Kesesuaian Realisasi SPJ dengan RPK BLUD Bulanan (IMPEL K1)', dimensi: 'Efisien', tujuan: 'Menjamin akuntabilitas belanja operasional BLUD', do: 'Persentase transaksi SPJ bulanan yang sesuai pagu dan rincian RPK', num: 'Jumlah SPJ sesuai RPK', den: 'Total SPJ bulanan', target: '>= 95%', frek: 'Bulanan / Keuangan BLUD', pj: 'Bendahara BLUD' }
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[0], judul: 'Ketepatan Penyampaian Laporan Rutin <= Tgl 5', dimensi: 'Tepat Waktu', tujuan: 'Menjamin ketersediaan data kinerja tepat waktu sebelum Lokmin', do: 'Persentase sub-klaster yang menyetor laporan bulanan lengkap maksimal tanggal 5', num: 'Jumlah sub-klaster setor <= tgl 5', den: 'Total sub-klaster Klaster 1', target: '100%', frek: 'Bulanan / Register TU', pj: 'Kasubbag TU' },
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[0], judul: 'Kesesuaian Realisasi SPJ & RPK BLUD Bulanan', dimensi: 'Efisien', tujuan: 'Menjamin akuntabilitas belanja operasional BLUD', do: 'Persentase transaksi SPJ bulanan yang sesuai pagu dan rincian RPK', num: 'Jumlah SPJ sesuai RPK', den: 'Total SPJ bulanan', target: '>= 95%', frek: 'Bulanan / Keuangan BLUD', pj: 'Bendahara BLUD' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Ketepatan Penyampaian Laporan Rutin <= Tgl 5', target: 100, unit: '%', months: [85, 90, 92, 95, 96, 98, 100, 100, 100, 100, 100, 100] },
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Kesesuaian Realisasi SPJ & RPK BLUD Bulanan', target: 95, unit: '%', months: [91, 93, 94, 95, 96, 97, 97, 98, 98, 99, 99, 100] }
         ],
+        hambatanTw1: 'Belum ada pengingat otomatis H-3 dan penunjukan PJ cadangan saat PJ utama tugas luar.',
+        rtlTw1: 'Terapkan kalender kendali H-3 di grup WA & tetapkan PJ cadangan tiap sub-klaster.',
         pdsaList: [
-            { periode: 'TW I', indikator: '[IMPEL] Ketepatan Laporan Rutin <= Tgl 5', gap: 'TW I: 89% (Tgt 100%)', penyebab: 'Belum ada pengingat H-3 dan PJ cadangan saat tugas luar', rtl: 'Terapkan kalender kendali H-3 di grup WA & tetapkan PJ cadangan tiap sub-klaster', evaluasi: 'TW III–IV tercapai stabil 100% tepat waktu sebelum Lokmin', status: 'Tercapai' },
-            { periode: 'TW II', indikator: '[IMPEL] Pemutakhiran Dashboard ILP', gap: 'TW I: 90% (Tgt 100%)', penyebab: 'Format rekap manual antar sub-klaster belum seragam', rtl: 'Gunakan 1 template rekap digital terstandar berbasis CSV/Excel', evaluasi: 'Waktu kompilasi turun dari 3 hari menjadi 1 hari; 100% mutakhir', status: 'Tercapai' }
+            { indikator: '[IMPEL] Ketepatan Penyampaian Laporan Rutin <= Tgl 5', penyebab: 'Belum ada pengingat H-3 dan PJ cadangan saat tugas luar', rtl: 'Terapkan kalender kendali H-3 di grup WA & tetapkan PJ cadangan tiap sub-klaster' },
+            { indikator: '[IMPEL] Kesesuaian Realisasi SPJ & RPK BLUD Bulanan', penyebab: 'Format rekap manual SPJ antar sub-klaster belum seragam', rtl: 'Gunakan 1 template rekap digital terstandar & verifikasi pra-tutup buku' }
         ],
         rekomendasiSop: '1. Revisi minor SOP Pelaporan Bulanan Klaster 1 dengan menambahkan ketentuan pengingat H-3 dan penunjukan petugas cadangan (back-up).\n2. Integrasikan rekap bulanan sub-klaster ke dalam folder arsip digital bersama.'
     });
@@ -139,15 +143,17 @@ function _loadPreset5Klaster() {
         sopUtama: 'SOP Pelayanan Antenatal Care (ANC) Terpadu 10T & K6',
         profilList: [
             { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[1], judul: 'INM 5: Pelayanan ANC Ibu Hamil Sesuai Standar (10T & K6)', dimensi: 'Efektif', tujuan: 'Mendeteksi dini risiko kehamilan dan menurunkan AKI/AKB', do: 'Ibu hamil mendapat pelayanan ANC terpadu 10T dan K6 lengkap sesuai standar PMK 30/2022', num: 'Jumlah ibu hamil mendapat ANC sesuai standar', den: 'Total sasaran ibu hamil pada periode berjalan', target: '100%', frek: 'Bulanan / Kohort KIA', pj: 'Bidan Koordinator' },
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[1], judul: 'Cakupan Imunisasi Dasar Lengkap (IDL) Balita (IMPEL K2)', dimensi: 'Efektif', tujuan: 'Mencegah PD3I pada bayi dan balita wilayah kerja', do: 'Bayi usia 0–11 bulan mendapat imunisasi dasar lengkap sesuai jadwal nasional', num: 'Jumlah bayi mendapat IDL', den: 'Total sasaran bayi wilayah kerja', target: '>= 95%', frek: 'Bulanan / ASIK & Kohort', pj: 'PJ Imunisasi' }
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[1], judul: 'Cakupan Imunisasi Dasar Lengkap (IDL) Klaster 2', dimensi: 'Efektif', tujuan: 'Mencegah PD3I pada bayi dan balita wilayah kerja', do: 'Bayi usia 0–11 bulan mendapat imunisasi dasar lengkap sesuai jadwal nasional', num: 'Jumlah bayi mendapat IDL', den: 'Total sasaran bayi wilayah kerja', target: '>= 95%', frek: 'Bulanan / ASIK & Kohort', pj: 'PJ Imunisasi' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'INM', inmCode: 'INM5', nama: '[INM 5] Pelayanan ANC Ibu Hamil Sesuai Standar (10T & K6)', target: 100, unit: '%', months: [92, 94, 96, 98, 99, 100, 100, 100, 100, 100, 100, 100] },
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Cakupan Imunisasi Dasar Lengkap (IDL) Klaster 2', target: 95, unit: '%', months: [89, 90, 91, 92, 93, 95, 95, 96, 96, 97, 97, 98] }
         ],
+        hambatanTw1: 'Ibu hamil yang periksa di PMB swasta belum seluruhnya tersinkron di kohort desa & jadwal lab/USG terpisah.',
+        rtlTw1: 'Terapkan layanan satu pintu ANC Terpadu (KIA–Lab–USG), stiker jadwal K1–K6 di buku KIA & sinkronisasi kohort jejaring PMB.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: '[INM 5] Pelayanan ANC Sesuai Standar', gap: 'TW I: 94% (Tgt 100%)', penyebab: 'Ibu hamil yang periksa di PMB swasta belum seluruhnya tersinkron di kohort desa & jadwal lab/USG terpisah', rtl: 'Terapkan layanan satu pintu ANC Terpadu (KIA–Lab–USG), stiker jadwal K1–K6 di buku KIA & sinkronisasi kohort jejaring PMB', evaluasi: 'TW III & TW IV mencapai 100% sesuai target nasional PMK 30/2022', status: 'Tercapai' },
-            { periode: 'TW II', indikator: '[IMPEL] Cakupan Imunisasi Dasar Lengkap (IDL)', gap: 'TW I: 90% (Tgt >= 95%)', penyebab: 'Bayi mangkir jadwal posyandu saat sakit ringan tidak segera dikejar', rtl: 'Sweeping imunisasi kejar oleh bidan desa & pengingat WA kader H-2 posyandu', evaluasi: 'Capaian meningkat menjadi 97,3% di TW IV (melampaui target 95%)', status: 'Tercapai' }
+            { indikator: '[INM 5] Pelayanan ANC Ibu Hamil Sesuai Standar (10T & K6)', penyebab: 'Ibu hamil yang periksa di PMB swasta belum tersinkron di kohort desa & jadwal lab/USG terpisah', rtl: 'Terapkan layanan satu pintu ANC Terpadu (KIA–Lab–USG), stiker K1–K6 & sinkronisasi jejaring PMB' },
+            { indikator: '[IMPEL] Cakupan Imunisasi Dasar Lengkap (IDL) Klaster 2', penyebab: 'Bayi mangkir jadwal Posyandu saat sakit ringan belum segera dikejar', rtl: 'Sweeping imunisasi kejar oleh bidan desa & pengingat WA kader H-2 Posyandu' }
         ],
         rekomendasiSop: '1. Pertahankan alur layanan satu pintu ANC Terpadu 10T/USG dan audit kohort KIA bulanan.\n2. Perkuat koordinasi pencatatan balik dengan jejaring PMB dan kader Posyandu ILP.'
     });
@@ -163,16 +169,18 @@ function _loadPreset5Klaster() {
         indikator: '[IMPEL] Kepatuhan Kontrol Rutin Hipertensi & DM Terkendali', base: 74, target: 85, unit: '%', dimensi: 'Efektif',
         sopUtama: 'SOP Tata Laksana & Pemantauan Hipertensi/DM Terkendali',
         profilList: [
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[2], judul: 'Kepatuhan Kontrol Rutin Hipertensi & DM Terkendali (IMPEL K3)', dimensi: 'Efektif', tujuan: 'Mencegah komplikasi kardiovaskular & metabolik pada pasien PTM', do: 'Persentase pasien HT/DM terdaftar yang kontrol rutin bulanan & tekanan darah/GDS terkendali', num: 'Jumlah pasien HT/DM kontrol & terkendali', den: 'Total pasien HT/DM terdaftar', target: '>= 85%', frek: 'Bulanan / RME & ASIK', pj: 'PJ PTM' },
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[2], judul: 'Cakupan Skrining Kesehatan Lansia >= 60 Tahun (IMPEL K3)', dimensi: 'Efektif', tujuan: 'Deteksi dini penurunan kapasitas intrinsik lansia', do: 'Persentase sasaran lansia >= 60 tahun yang mendapat skrining SKILAS lengkap', num: 'Jumlah lansia diskrining SKILAS', den: 'Total sasaran lansia wilayah kerja', target: '>= 90%', frek: 'Bulanan / Posyandu Lansia', pj: 'PJ Lansia' }
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[2], judul: 'Kepatuhan Kontrol Rutin Hipertensi & DM Terkendali', dimensi: 'Efektif', tujuan: 'Mencegah komplikasi kardiovaskular & metabolik pada pasien PTM', do: 'Persentase pasien HT/DM terdaftar yang kontrol rutin bulanan & tekanan darah/GDS terkendali', num: 'Jumlah pasien HT/DM kontrol & terkendali', den: 'Total pasien HT/DM terdaftar', target: '>= 85%', frek: 'Bulanan / RME & ASIK', pj: 'PJ PTM' },
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[2], judul: 'Cakupan Skrining Kesehatan Lansia >= 60 Tahun', dimensi: 'Efektif', tujuan: 'Deteksi dini penurunan kapasitas intrinsik lansia', do: 'Persentase sasaran lansia >= 60 tahun yang mendapat skrining SKILAS lengkap', num: 'Jumlah lansia diskrining SKILAS', den: 'Total sasaran lansia wilayah kerja', target: '>= 90%', frek: 'Bulanan / Posyandu Lansia', pj: 'PJ Lansia' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Kepatuhan Kontrol Rutin Hipertensi & DM Terkendali', target: 85, unit: '%', months: [74, 76, 79, 81, 83, 85, 86, 87, 88, 89, 90, 91] },
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Cakupan Skrining Kesehatan Lansia >= 60 Tahun', target: 90, unit: '%', months: [82, 84, 86, 87, 88, 90, 91, 92, 92, 93, 94, 95] }
         ],
+        hambatanTw1: 'Pasien HT/DM berhenti kontrol saat merasa tanpa keluhan dan pelacakan mangkir bulanan belum terjadwal.',
+        rtlTw1: 'Cetak kartu kendali PTM berwarna, aktifkan pengingat WA keluarga & edukasi Prolanis bulanan.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: '[IMPEL] Kontrol Rutin Hipertensi & DM', gap: 'TW I: 76,3% (Tgt >= 85%)', penyebab: 'Pasien berhenti kontrol saat merasa tanpa keluhan & belum ada pelacakan mangkir bulanan', rtl: 'Cetak kartu kendali PTM berwarna, aktifkan pengingat WA keluarga & edukasi Prolanis bulanan', evaluasi: 'TW III (87%) & TW IV (90%) melampaui target 85%', status: 'Tercapai' },
-            { periode: 'TW II', indikator: '[IMPEL] Skrining Lansia >= 60 Tahun', gap: 'TW I: 84% (Tgt >= 90%)', penyebab: 'Lansia risiko tinggi sulit mobilisasi datang sendiri ke Puskesmas', rtl: 'Integrasi skrining SKILAS di Posyandu ILP & kunjungan rumah oleh perawat desa', evaluasi: 'TW IV mencapai 94% (melampaui target 90%)', status: 'Tercapai' }
+            { indikator: '[IMPEL] Kepatuhan Kontrol Rutin Hipertensi & DM Terkendali', penyebab: 'Pasien berhenti kontrol saat tanpa keluhan & belum ada pelacakan mangkir bulanan', rtl: 'Kartu kendali PTM berwarna, pengingat WA keluarga & edukasi Prolanis bulanan' },
+            { indikator: '[IMPEL] Cakupan Skrining Kesehatan Lansia >= 60 Tahun', penyebab: 'Lansia risiko tinggi sulit mobilisasi datang sendiri ke Puskesmas', rtl: 'Integrasi skrining SKILAS di Posyandu ILP & kunjungan rumah perawat desa' }
         ],
         rekomendasiSop: '1. Pertahankan penarikan daftar pasien PTM mangkir dari RME setiap pekan ke-4 dan pemberdayaan PMO keluarga.\n2. Usulkan buffer stock strip GDS/kolesterol untuk Posyandu ILP pada RUK tahun berikutnya.'
     });
@@ -192,15 +200,17 @@ function _loadPreset5Klaster() {
         sopUtama: 'SOP Tata Laksana & Pemantauan Pengobatan Pasien TB SO',
         profilList: [
             { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[3], judul: 'INM 4: Keberhasilan Pengobatan Pasien TB SO', dimensi: 'Efektif', tujuan: 'Memutus penularan TB dan mencegah resistensi OAT (TB RO)', do: 'Persentase pasien TB Sensitif Obat yang dinyatakan sembuh atau pengobatan lengkap sesuai SITB', num: 'Jumlah pasien TB SO sembuh + lengkap', den: 'Total kohort pasien TB SO diobati', target: '>= 90%', frek: 'Bulanan / SITB', pj: 'PJ P2 TB' },
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[3], judul: 'Cakupan Investigasi Kontak Serumah Pasien TB (IMPEL K4)', dimensi: 'Efektif', tujuan: 'Menemukan kasus TB & pemberian TPT sedini mungkin', do: 'Persentase kontak serumah pasien TB terkonfirmasi yang dilakukan skrining gejala/TCM', num: 'Jumlah kontak serumah diinvestigasi', den: 'Total kontak serumah tercatat', target: '>= 90%', frek: 'Bulanan / SITB', pj: 'PJ P2 TB' }
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[3], judul: 'Cakupan Investigasi Kontak Serumah TB (Klaster 4)', dimensi: 'Efektif', tujuan: 'Menemukan kasus TB & pemberian TPT sedini mungkin', do: 'Persentase kontak serumah pasien TB terkonfirmasi yang dilakukan skrining gejala/TCM', num: 'Jumlah kontak serumah diinvestigasi', den: 'Total kontak serumah tercatat', target: '>= 90%', frek: 'Bulanan / SITB', pj: 'PJ P2 TB' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'INM', inmCode: 'INM4', nama: '[INM 4] Keberhasilan Pengobatan Pasien TB SO', target: 90, unit: '%', months: [87, 88, 89, 90, 90, 91, 92, 92, 93, 94, 94, 95] },
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Cakupan Investigasi Kontak Serumah TB (Klaster 4)', target: 90, unit: '%', months: [78, 81, 84, 86, 88, 90, 91, 92, 93, 94, 94, 95] }
         ],
+        hambatanTw1: 'Pasien fase lanjutan berisiko mangkir ambil OAT dan keterbatasan pot dahak di Pustu.',
+        rtlTw1: 'Audit kohort SITB bulanan, kontrak komitmen PMO keluarga, pelacakan mangkir H+1 & distribusi buffer pot dahak Pustu.',
         pdsaList: [
-            { periode: 'TW I', indikator: '[INM 4] Keberhasilan Pengobatan TB SO', gap: 'TW I: 88% (Tgt >= 90%)', penyebab: 'Pasien fase lanjutan berisiko mangkir ambil OAT bila PMO keluarga kurang aktif', rtl: 'Audit kohort SITB bulanan, kontrak komitmen PMO keluarga & pelacakan mangkir OAT H+1 bersama bidan desa', evaluasi: 'TW II (90,3%), TW III (92,3%) & TW IV (94,3%) konsisten di atas target nasional 90%', status: 'Tercapai' },
-            { periode: 'TW II', indikator: '[IMPEL] Investigasi Kontak Serumah TB', gap: 'TW I: 81% (Tgt >= 90%)', penyebab: 'Keterbatasan pot dahak di Pustu & keterlibatan kader TB desa belum merata', rtl: 'Distribusi buffer pot dahak ke Pustu & aktivasi kader TB pendampingan kontak', evaluasi: 'TW IV mencapai 94,3% (melampaui target 90%)', status: 'Tercapai' }
+            { indikator: '[INM 4] Keberhasilan Pengobatan Pasien TB SO', penyebab: 'Pasien fase lanjutan berisiko mangkir ambil OAT bila PMO keluarga kurang aktif', rtl: 'Audit kohort SITB bulanan, kontrak komitmen PMO & pelacakan mangkir OAT H+1 bersama bidan desa' },
+            { indikator: '[IMPEL] Cakupan Investigasi Kontak Serumah TB (Klaster 4)', penyebab: 'Keterbatasan pot dahak di Pustu & peran kader TB desa belum merata', rtl: 'Distribusi buffer pot dahak ke Pustu & aktivasi kader TB pendampingan kontak' }
         ],
         rekomendasiSop: '1. Pertahankan SOP Pelacakan Mangkir OAT H+1 dan pengingat WA H-2 jadwal kontrol dahak/obat.\n2. Lanjutkan validasi data SITB setiap akhir bulan sebelum pelaporan Lokmin.'
     });
@@ -216,23 +226,25 @@ function _loadPreset5Klaster() {
         indikator: '[IMPP] Kelengkapan Pengisian RME <= 24 Jam', base: 81, target: 95, unit: '%', dimensi: 'Terintegrasi',
         sopUtama: 'SOP Pengisian Kelengkapan Rekam Medis Elektronik <= 24 Jam',
         profilList: [
-            { id: nextUid('pm'), kat: 'IMPP', klaster: KLASTER_ILP[4], judul: 'IMPP: Kelengkapan Pengisian Rekam Medis Elektronik (RME) <= 24 Jam', dimensi: 'Terintegrasi', tujuan: 'Menjamin kesinambungan informasi klinis, klaim JKN & perlindungan hukum', do: 'RME terisi lengkap identitas, SOAP, ICD-10, terapi, edukasi & TTE <= 24 jam', num: 'Jumlah sampel RME lengkap <= 24 jam', den: 'Total sampel RME (min 30/minggu)', target: '>= 95%', frek: 'Mingguan & Bulanan / Audit RME', pj: 'PJ Rekam Medis & Lintas Klaster' },
-            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[4], judul: 'Response Time Pelayanan Kegawatdaruratan IGD <= 5 Menit (IMPEL LK)', dimensi: 'Tepat Waktu', tujuan: 'Menjamin stabilisasi cepat pasien gawat darurat', do: 'Persentase pasien IGD yang ditangani tenaga medis/perawat <= 5 menit sejak tiba', num: 'Jumlah pasien IGD dilayani <= 5 mnt', den: 'Total pasien IGD', target: '100%', frek: 'Bulanan / Register IGD', pj: 'PJ IGD' }
+            { id: nextUid('pm'), kat: 'IMPP', klaster: KLASTER_ILP[4], judul: 'IMPP: Kelengkapan Pengisian RME <= 24 Jam', dimensi: 'Terintegrasi', tujuan: 'Menjamin kesinambungan informasi klinis, klaim JKN & perlindungan hukum', do: 'RME terisi lengkap identitas, SOAP, ICD-10, terapi, edukasi & TTE <= 24 jam', num: 'Jumlah sampel RME lengkap <= 24 jam', den: 'Total sampel RME (min 30/minggu)', target: '>= 95%', frek: 'Mingguan & Bulanan / Audit RME', pj: 'PJ Rekam Medis & Lintas Klaster' },
+            { id: nextUid('pm'), kat: 'IMPEL', klaster: KLASTER_ILP[4], judul: 'Response Time Pelayanan IGD <= 5 Menit', dimensi: 'Tepat Waktu', tujuan: 'Menjamin stabilisasi cepat pasien gawat darurat', do: 'Persentase pasien IGD yang ditangani tenaga medis/perawat <= 5 menit sejak tiba', num: 'Jumlah pasien IGD dilayani <= 5 mnt', den: 'Total pasien IGD', target: '100%', frek: 'Bulanan / Register IGD', pj: 'PJ IGD' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'IMPP', nama: '[IMPP] Kelengkapan Pengisian RME <= 24 Jam', target: 95, unit: '%', months: [81, 84, 88, 91, 93, 95, 95.5, 96, 96.5, 97, 97.5, 98] },
             { id: nextUid('mv'), cat: 'IMPEL', nama: '[IMPEL] Response Time Pelayanan IGD <= 5 Menit', target: 100, unit: '%', months: [94, 96, 98, 99, 100, 100, 100, 100, 100, 100, 100, 100] }
         ],
+        hambatanTw1: 'Kolom edukasi & ICD-10 RME sering terlewat saat antrean padat karena belum mandatory field.',
+        rtlTw1: 'Aktifkan validasi wajib isi (mandatory field) di RME, cetak daftar 50 kode ICD-10 & audit 30 sampel RME/minggu.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: '[IMPP] Kelengkapan RME <= 24 Jam', gap: 'TW I: 84,3% (Tgt >= 95%)', penyebab: 'Kolom edukasi & kode ICD-10 sering terlewat saat antrean padat karena belum mandatory', rtl: 'Aktifkan validasi wajib isi (mandatory field) di RME, cetak daftar cepat 50 kode ICD-10 & audit 30 sampel RME/minggu', evaluasi: 'TW III (96%) & TW IV (97,5%) melampaui target 95%', status: 'Tercapai' },
-            { periode: 'TW I', indikator: '[IMPEL] Response Time IGD <= 5 Menit', gap: 'TW I: 96% (Tgt 100%)', penyebab: 'Kunjungan simultan 2–3 pasien pada shift sore', rtl: 'Aktifkan sistem panggil tim perawat cadangan & penataan ulang troli emergensi', evaluasi: 'Sejak Mei hingga Desember stabil 100% <= 5 menit', status: 'Tercapai' }
+            { indikator: '[IMPP] Kelengkapan Pengisian RME <= 24 Jam', penyebab: 'Kolom edukasi & kode ICD-10 sering terlewat saat antrean padat karena belum mandatory', rtl: 'Aktifkan validasi wajib isi (mandatory field) di RME, cetak daftar cepat 50 kode ICD-10 & audit 30 sampel/minggu' },
+            { indikator: '[IMPEL] Response Time Pelayanan IGD <= 5 Menit', penyebab: 'Kunjungan simultan 2–3 pasien pada shift sore', rtl: 'Aktifkan sistem panggil tim perawat cadangan & penataan ulang troli emergensi' }
         ],
         rekomendasiSop: '1. Pertahankan fitur mandatory field pada RME dan review mingguan 30 sampel berkas oleh PJ Rekam Medis.\n2. Pertahankan pemisahan jalur racikan dan non-racikan di Farmasi pada jam puncak.'
     });
 }
 
 // ==========================================================================
-// 2. PRESET TAB 6 (TIM PPI: INM 1 & 2, 3 ICRA) & TAB 7 (TIM KP: PROFIL BAB II VS CAPAIAN BAB III)
+// 2. PRESET TAB 6 (PPI) & TAB 7 (KP: PROFIL BAB II VS CAPAIAN BAB III)
 // ==========================================================================
 
 function _loadPresetPpiKp() {
@@ -264,20 +276,23 @@ function _loadPresetPpiKp() {
         profilList: [
             { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[0], judul: 'INM 1: Kepatuhan Kebersihan Tangan (5 Momen WHO)', dimensi: 'Keselamatan', tujuan: 'Mencegah transmisi infeksi HAIs di fasilitas kesehatan', do: 'Kepatuhan petugas melaksanakan 5 Momen WHO pada minimal 200 peluang observasi/bulan', num: 'Jumlah peluang patuh handrub/handwash', den: 'Total peluang observasi (>= 200/bln)', target: '>= 85%', frek: 'Bulanan / Audit PPI', pj: 'Koordinator PPI' },
             { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[0], judul: 'INM 2: Kepatuhan Penggunaan APD Sesuai Indikasi', dimensi: 'Keselamatan', tujuan: 'Melindungi petugas & pasien dari paparan bahan infeksius', do: 'Kepatuhan petugas mengenakan APD lengkap sesuai indikasi klinis dan transmisi', num: 'Jumlah petugas patuh APD', den: 'Total petugas diamati', target: '100%', frek: 'Bulanan / Audit PPI', pj: 'Koordinator PPI' },
-            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Kepatuhan Bundles Pencegahan HAIs (Phlebitis/IDO/ISK)', dimensi: 'Keselamatan', tujuan: 'Menekan angka kejadian HAIs < 1,5%', do: 'Persentase tindakan invasif yang memenuhi seluruh elemen bundles PPI', num: 'Tindakan patuh bundles', den: 'Total tindakan invasif diamati', target: '100%', frek: 'Bulanan / Surveilans PPI', pj: 'Koordinator PPI' }
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Kepatuhan Mitigasi ICRA Program & Bundles HAIs', dimensi: 'Keselamatan', tujuan: 'Menekan angka kejadian HAIs < 1,5% & menuntaskan mitigasi ICRA', do: 'Persentase tindakan invasif & program mitigasi ICRA yang memenuhi standar PPI', num: 'Elemen bundles & ICRA terpenuhi', den: 'Total elemen diaudit', target: '100%', frek: 'Bulanan / Surveilans PPI', pj: 'Koordinator PPI' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'INM', inmCode: 'INM1', nama: '[INM 1] Kepatuhan Kebersihan Tangan (5 Momen WHO)', target: 85, unit: '%', months: [80, 82, 84, 85, 86, 87, 88, 89, 90, 91, 92, 92] },
-            { id: nextUid('mv'), cat: 'INM', inmCode: 'INM2', nama: '[INM 2] Kepatuhan Penggunaan APD Sesuai Indikasi', target: 100, unit: '%', months: [96, 98, 99, 100, 100, 100, 100, 100, 100, 100, 100, 100] }
+            { id: nextUid('mv'), cat: 'INM', inmCode: 'INM2', nama: '[INM 2] Kepatuhan Penggunaan APD Sesuai Indikasi', target: 100, unit: '%', months: [96, 98, 99, 100, 100, 100, 100, 100, 100, 100, 100, 100] },
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Kepatuhan Mitigasi ICRA Program & Bundles HAIs', target: 100, unit: '%', months: [88, 90, 92, 94, 96, 97, 98, 98, 99, 100, 100, 100] }
         ],
+        hambatanTw1: 'Dispenser handrub di 5 ruang > 1,5m dari meja periksa, stok sarung tangan kecil sempat menipis & skor audit belum dipublikasikan.',
+        rtlTw1: 'Tata ulang 14 bracket handrub point of care (<= 1m), pasang poster 5 Momen, buffer APD & publikasi papan skor bulanan.',
         pdsaList: [
-            { periode: 'TW I', indikator: '[INM 1] Kebersihan Tangan (5 Momen)', gap: 'TW I: 82,0% (Tgt >= 85%)', penyebab: 'Dispenser handrub di 5 ruang > 1,5m dari meja periksa & skor audit belum dipublikasikan ke ruangan', rtl: 'Tata ulang 14 bracket handrub pada titik point of care (<= 1m), pasang poster 5 Momen kontras tinggi & publikasi papan skor bulanan', evaluasi: 'TW II (86%), TW III (89%) & TW IV (91,7%) konsisten melampaui target 85%', status: 'Tercapai' },
-            { periode: 'TW I', indikator: '[INM 2] Kepatuhan Penggunaan APD', gap: 'TW I: 97,7% (Tgt 100%)', penyebab: 'Stok sarung tangan ukuran kecil sempat kosong di ruang tindakan sore', rtl: 'Tetapkan buffer stock APD di tiap poli & cek stok saat operan shift', evaluasi: 'TW II–IV stabil 100% sesuai target PMK 30/2022', status: 'Tercapai' }
+            { indikator: '[INM 1] Kepatuhan Kebersihan Tangan (5 Momen WHO)', penyebab: 'Dispenser handrub > 1,5m dari meja periksa & skor audit belum dipublikasikan ke ruangan', rtl: 'Penataan 14 bracket handrub <= 1m, pemasangan poster 5 Momen & papan skor bulanan' },
+            { indikator: '[INM 2] Kepatuhan Penggunaan APD Sesuai Indikasi', penyebab: 'Stok sarung tangan ukuran kecil sempat menipis di ruang tindakan shift sore', rtl: 'Penetapan buffer stock APD di tiap poli & pengecekan stok saat operan shift' }
         ],
         rekomendasiSop: '1. Pertahankan publikasi Papan Skor Kebersihan Tangan per ruangan setiap Lokmin Bulanan.\n2. Lanjutkan jadwal servis bulanan exhaust fan Poli TB dan surveilans aktif bundles HAIs.'
     });
 
-    // TAB 7: TIM KESELAMATAN PASIEN (BAB II = PROFIL & TARGET; BAB III = CAPAIAN & KEGIATAN AKTUAL)
+    // TAB 7: TIM KP (BAB II = PROFIL & TARGET; BAB III = CAPAIAN & KEGIATAN AKTUAL)
     var d7 = state.tabs.kp;
     d7.specs.inm_tim = [
         { id: nextUid('inm'), kode: 'INM3', judul: 'Kepatuhan Identifikasi Pasien (SKP 1)', target: '100%', cap: '92,0%', sop: 'SOP Identifikasi Pasien Menggunakan 2 Identitas Aktif', ket: 'INM Melekat Tim KP (PMK 30/2022)' }
@@ -317,22 +332,24 @@ function _loadPresetPpiKp() {
         sopUtama: 'SOP Identifikasi Pasien 2 Identitas Aktif & SOP Pencegahan Jatuh',
         profilList: [
             { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[4], judul: 'INM 3: Kepatuhan Identifikasi Pasien (SKP 1)', dimensi: 'Keselamatan', tujuan: 'Mencegah kesalahan identitas pada tindakan, obat & sampel', do: 'Verifikasi aktif minimal 2 identitas (Nama & Tanggal Lahir) sebelum prosedur klinis/obat/lab', num: 'Jumlah prosedur teridentifikasi benar', den: 'Total prosedur diamati', target: '100%', frek: 'Bulanan / Audit SKP', pj: 'Koordinator KP' },
-            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[4], judul: 'Kepatuhan Asesmen Risiko Jatuh — SKP 6', dimensi: 'Keselamatan', tujuan: 'Mencegah insiden pasien jatuh di area layanan', do: 'Skrining Get Up & Go dan penandaan pita kuning pada seluruh pasien lansia/berisiko', num: 'Pasien berisiko yang diskrining', den: 'Total pasien berisiko', target: '100%', frek: 'Bulanan / Audit SKP', pj: 'Koordinator KP' }
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[4], judul: 'Kepatuhan Asesmen Risiko Jatuh (SKP 6)', dimensi: 'Keselamatan', tujuan: 'Mencegah insiden pasien jatuh di area layanan', do: 'Skrining Get Up & Go dan penandaan pita kuning pada seluruh pasien lansia/berisiko', num: 'Pasien berisiko yang diskrining', den: 'Total pasien berisiko', target: '100%', frek: 'Bulanan / Audit SKP', pj: 'Koordinator KP' }
         ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'INM', inmCode: 'INM3', nama: '[INM 3] Kepatuhan Identifikasi Pasien (SKP 1)', target: 100, unit: '%', months: [95, 97, 98, 99, 100, 100, 100, 100, 100, 100, 100, 100] },
             { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Kepatuhan Asesmen Risiko Jatuh (SKP 6)', target: 100, unit: '%', months: [90, 92, 94, 96, 98, 99, 100, 100, 100, 100, 100, 100] }
         ],
+        hambatanTw1: 'Saat jam sibuk petugas hanya menyebut nama tanpa menanyakan tanggal lahir & pita kuning risiko jatuh belum terpasang merata.',
+        rtlTw1: 'Pasang stiker pengingat 2 identitas di Farmasi/IGD/Lab, sediakan pita kuning skrining di loket & audit mingguan.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: '[INM 3] Identifikasi Pasien (SKP 1)', gap: 'TW I: 96,7% (Tgt 100%)', penyebab: 'Pada jam sibuk petugas hanya menyebut nama tanpa menanyakan tanggal lahir', rtl: 'Pasang stiker pengingat 2 identitas di meja Farmasi/IGD/Lab & audit kepatuhan mingguan', evaluasi: 'TW III & TW IV mencapai 100% sesuai target PMK 30/2022', status: 'Tercapai' },
-            { periode: 'TW II–III', indikator: 'SKP 6 (Risiko Jatuh) & Budaya Non-Punitive', gap: 'TW I: 92% & 1 KTD terpeleset', penyebab: 'Belum tersedia handrail kamar mandi & pita kuning skrining di pendaftaran', rtl: 'Pemasangan handrail, karpet anti-slip, pita kuning skrining & deklarasi just culture', evaluasi: 'TW III–IV 100% patuh SKP 6, 0 KTD jatuh berulang & skor budaya naik ke 81%', status: 'Tercapai' }
+            { indikator: '[INM 3] Kepatuhan Identifikasi Pasien (SKP 1)', penyebab: 'Saat jam sibuk petugas hanya menyebut nama tanpa konfirmasi tanggal lahir', rtl: 'Pasang stiker pengingat 2 identitas di Farmasi/IGD/Lab & audit kepatuhan mingguan' },
+            { indikator: 'Kepatuhan Asesmen Risiko Jatuh (SKP 6)', penyebab: 'Handrail kamar mandi & pita kuning skrining di pendaftaran belum lengkap', rtl: 'Pemasangan handrail, karpet anti-slip, pita kuning skrining & deklarasi just culture' }
         ],
         rekomendasiSop: '1. Pertahankan stiker pengingat 2 identitas aktif dan wajib cantumkan tanggal lahir pada etiket obat/tabung sampel.\n2. Laksanakan Survei Budaya Keselamatan Pasien secara rutin 1 kali setahun setiap Triwulan IV.'
     });
 }
 
 // ==========================================================================
-// 3. PRESET TAB 8 (MFK), TAB 9 (K3), TAB 10 (MANRISK) & TAB 11 (SKM: PROFIL BAB II VS HASIL BAB III)
+// 3. PRESET TAB 8 (MFK), TAB 9 (K3), TAB 10 (MANRISK) & TAB 11 (SKM)
 // ==========================================================================
 
 function _loadPresetMfkK3MrSkm() {
@@ -350,15 +367,23 @@ function _loadPresetMfkK3MrSkm() {
 
     _populateTeamAccredPreset('mfk', {
         klaster: KLASTER_ILP[0], kat: 'TEKNIS', pj: 'Koordinator MFK Puskesmas',
-        indikator: 'Kepatuhan Inspeksi 7 Program Utama MFK & Kalibrasi Alkes', base: 86, target: 100, unit: '%', dimensi: 'Keselamatan',
+        indikator: 'Kepatuhan Inspeksi 7 Program Utama MFK & Mitigasi HVA', base: 86, target: 100, unit: '%', dimensi: 'Keselamatan',
         sopUtama: 'SOP Inspeksi Fasilitas, APAR, Utilitas & Kalibrasi Alkes',
+        profilList: [
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Kepatuhan Inspeksi 7 Program Utama MFK & Utilitas', dimensi: 'Keselamatan', tujuan: 'Menjamin keamanan fisik, utilitas, B3 & proteksi kebakaran', do: 'Persentase 7 program utama MFK yang diinspeksi & laik pakai tiap bulan', num: 'Elemen MFK laik pakai', den: 'Total elemen 7 program MFK', target: '100%', frek: 'Bulanan / Kartu Kendali', pj: 'Koordinator MFK' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Persentase Alkes Wajib Uji Terkalibrasi Laik Pakai', dimensi: 'Keselamatan', tujuan: 'Menjamin akurasi dan keamanan peralatan medis (ASPAK)', do: 'Persentase alkes wajib uji yang memiliki sertifikat kalibrasi aktif', num: 'Alkes terkalibrasi aktif', den: 'Total alkes wajib uji', target: '100%', frek: 'Bulanan / ASPAK', pj: 'Koordinator MFK' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Realisasi Mitigasi HVA Kaiser & Kesiapan Utilitas/APAR', dimensi: 'Keselamatan', tujuan: 'Menurunkan risiko ancaman bahaya tertinggi HVA (Padam Listrik & Kebakaran)', do: 'Persentase rencana mitigasi 6 bahaya HVA yang terealisasi', num: 'Item mitigasi HVA terlaksana', den: 'Total item mitigasi HVA', target: '100%', frek: 'Bulanan / Logbook MFK', pj: 'Koordinator MFK' }
+        ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Kepatuhan Inspeksi 7 Program Utama MFK & Utilitas', target: 100, unit: '%', months: [86, 90, 92, 94, 96, 98, 98, 100, 100, 100, 100, 100] },
-            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Persentase Alkes Wajib Uji Terkalibrasi Laik Pakai', target: 100, unit: '%', months: [82, 85, 88, 90, 94, 96, 98, 100, 100, 100, 100, 100] }
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Persentase Alkes Wajib Uji Terkalibrasi Laik Pakai', target: 100, unit: '%', months: [82, 85, 88, 90, 94, 96, 98, 100, 100, 100, 100, 100] },
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Realisasi Mitigasi HVA Kaiser & Kesiapan Utilitas/APAR', target: 100, unit: '%', months: [84, 88, 90, 92, 95, 97, 98, 99, 100, 100, 100, 100] }
         ],
+        hambatanTw1: '2 unit APAR mendekati masa servis, isi spill kit TPS B3 belum lengkap & kalibrasi alkes BPFK masih terjadwal.',
+        rtlTw1: 'Pasang kartu kendali bulanan 12 APAR, servis isi ulang, lengkapi 4 paket spill kit B3 & ajukan kalibrasi BPFK via BLUD.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: 'Inspeksi APAR, Utilitas & Spill Kit B3', gap: 'TW I: 89,3% (Tgt 100%)', penyebab: '2 APAR mendekati masa servis & isi spill kit TPS B3 kurang lengkap', rtl: 'Pasang kartu kendali bulanan di 12 APAR, servis isi ulang & lengkapi 4 paket spill kit B3 via BLUD', evaluasi: 'TW III–IV 100% APAR, genset, IPAL & spill kit dalam kondisi laik pakai', status: 'Tercapai' },
-            { periode: 'TW II', indikator: 'Kalibrasi Alkes & Simulasi Kode Merah', gap: 'TW I: 85% (Tgt 100%)', penyebab: 'Jadwal kalibrasi BPFK & latihan Kode Merah belum diikuti seluruh 55 pegawai', rtl: 'Realisasi kalibrasi BPFK via BLUD, update ASPAK & gelar simulasi Kode Merah seluruh pegawai', evaluasi: 'TW III–IV 100% alkes wajib uji terkalibrasi & 55 pegawai terlatih APAR/evakuasi', status: 'Tercapai' }
+            { indikator: 'Kepatuhan Inspeksi 7 Program Utama MFK & Utilitas', penyebab: '2 APAR mendekati masa servis & isi spill kit TPS B3 kurang lengkap', rtl: 'Pasang kartu kendali bulanan 12 APAR, servis isi ulang & lengkapi 4 paket spill kit B3 via BLUD' },
+            { indikator: 'Persentase Alkes Wajib Uji Terkalibrasi Laik Pakai', penyebab: 'Jadwal kalibrasi BPFK & update ASPAK belum merata di awal tahun', rtl: 'Realisasi kalibrasi BPFK via BLUD, update ASPAK & pasang stiker laik pakai hijau' }
         ],
         rekomendasiSop: '1. Pertahankan jadwal inspeksi wajib 7 program MFK pada pekan pertama setiap bulan dengan kartu kendali fisik.\n2. Jadwalkan anggaran kalibrasi BPFK dan servis APAR rutin di RUK BLUD tahun berikutnya.'
     });
@@ -378,13 +403,21 @@ function _loadPresetMfkK3MrSkm() {
         klaster: KLASTER_ILP[0], kat: 'TEKNIS', pj: 'Koordinator K3 Puskesmas',
         indikator: 'Kepatuhan Pengendalian HRA & 11 Indikator K3 Fasyankes', base: 84, target: 95, unit: '%', dimensi: 'Keselamatan',
         sopUtama: 'SOP Inspeksi K3, Pengelolaan MSDS B3 & Alur Pajanan NSI',
+        profilList: [
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Rata-rata Kepatuhan 11 Indikator K3 Fasyankes', dimensi: 'Keselamatan', tujuan: 'Menjamin penerapan penuh K3 Fasyankes sesuai PMK 52/2018', do: 'Rata-rata capaian 11 indikator K3 pada inspeksi seluruh ruang layanan', num: 'Total capaian 11 indikator K3', den: '11 Indikator K3', target: '>= 95%', frek: 'Bulanan / Inspeksi K3', pj: 'Koordinator K3' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Cakupan Pemeriksaan Kesehatan & Kebugaran Karyawan', dimensi: 'Keselamatan', tujuan: 'Deteksi dini faktor risiko PTM/PAK & kebugaran 55 pegawai', do: 'Persentase pegawai mengikuti MCU internal & tes kebugaran Rockport', num: 'Pegawai diperiksa MCU/Rockport', den: 'Total 55 pegawai', target: '>= 90%', frek: 'Bulanan (Bergilir)', pj: 'Koordinator K3' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Realisasi Pengendalian Bahaya HRA (5 Kategori K3)', dimensi: 'Keselamatan', tujuan: 'Mengendalikan seluruh bahaya Fisik, Kimia, Biologi, Ergonomi & Psikososial', do: 'Persentase rencana pengendalian HRA yang terlaksana sesuai hierarki', num: 'Item pengendalian HRA terlaksana', den: 'Total item HRA', target: '100%', frek: 'Bulanan / Audit K3', pj: 'Koordinator K3' }
+        ],
         monthlyRows: [
             { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Rata-rata Kepatuhan 11 Indikator K3 Fasyankes', target: 95, unit: '%', months: [84, 86, 88, 90, 92, 94, 95, 96, 97, 98, 98, 99] },
-            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Cakupan Pemeriksaan Kesehatan & Kebugaran Karyawan', target: 90, unit: '%', months: [35, 50, 62, 72, 80, 85, 90, 92, 94, 95, 96, 96.4] }
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Cakupan Pemeriksaan Kesehatan & Kebugaran Karyawan', target: 90, unit: '%', months: [35, 50, 62, 72, 80, 85, 90, 92, 94, 95, 96, 96.4] },
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Realisasi Pengendalian Bahaya HRA (5 Kategori K3)', target: 100, unit: '%', months: [84, 86, 88, 91, 93, 95, 96, 97, 98, 99, 100, 100] }
         ],
+        hambatanTw1: '3 reagen baru belum dilengkapi lembar MSDS tercetak, pencahayaan ruang arsip < 300 lux & jadwal MCU baru menjangkau 49% pegawai.',
+        rtlTw1: 'Susun map MSDS mutakhir, ganti lampu LED >= 300 lux & jadwalkan MCU internal bergilir per klaster.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: 'Kelengkapan MSDS B3 & Pencahayaan K3', gap: 'TW I: 75% (Tgt 100%)', penyebab: '3 reagen baru belum ada lembar MSDS cetak & lampu ruang arsip redup', rtl: 'Susun map MSDS/LDKB mutakhir di Lab/Farmasi/TPS B3 & ganti lampu LED >= 300 lux', evaluasi: 'TW III–IV 100% bahan B3 dilengkapi MSDS & pencahayaan memenuhi standar', status: 'Tercapai' },
-            { periode: 'TW II', indikator: 'MCU & Kebugaran Jasmani Pegawai', gap: 'TW I: 49% (Tgt >= 90%)', penyebab: 'Jadwal pelayanan padat membuat pegawai menunda pemeriksaan kesehatan', rtl: 'Jadwalkan MCU internal bergilir per klaster, tes Rockport & peregangan 10.00/14.00', evaluasi: 'TW IV mencapai 96,4% pegawai terperiksa MCU & 0 kasus KAK/PAK/NSI', status: 'Tercapai' }
+            { indikator: 'Rata-rata Kepatuhan 11 Indikator K3 Fasyankes', penyebab: '3 reagen baru belum ada lembar MSDS cetak & lampu ruang arsip redup', rtl: 'Susun map MSDS/LDKB mutakhir di Lab/Farmasi/TPS B3 & ganti lampu LED >= 300 lux' },
+            { indikator: 'Cakupan Pemeriksaan Kesehatan & Kebugaran Karyawan', penyebab: 'Jadwal pelayanan padat membuat pegawai menunda MCU & Rockport', rtl: 'Jadwalkan MCU internal bergilir per klaster, tes Rockport & peregangan 10.00/14.00' }
         ],
         rekomendasiSop: '1. Pertahankan inspeksi K3 berkala memakai checklist 5 bahaya HRA setiap triwulan.\n2. Lanjutkan jadwal MCU internal tahunan dan vaksinasi Hepatitis B bagi pegawai baru risiko tinggi.'
     });
@@ -411,12 +444,19 @@ function _loadPresetMfkK3MrSkm() {
         klaster: KLASTER_ILP[0], kat: 'TEKNIS', pj: 'Koordinator Manajemen Risiko',
         indikator: 'Realisasi Mitigasi Profil Risiko & Pemantauan RPN FMEA', base: 80, target: 95, unit: '%', dimensi: 'Keselamatan',
         sopUtama: 'SOP Manajemen Risiko Terintegrasi & Analisis Proaktif FMEA',
-        monthlyRows: [
-            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Realisasi Mitigasi Profil Risiko Tinggi/Ekstrem', target: 95, unit: '%', months: [78, 82, 85, 88, 90, 92, 94, 95, 96, 98, 98, 100] }
+        profilList: [
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Realisasi Mitigasi Profil Risiko Tinggi/Ekstrem', dimensi: 'Keselamatan', tujuan: 'Menurunkan derajat risiko lintas 5 Klaster ILP ke level Rendah', do: 'Persentase rencana mitigasi pada Profil Risiko yang terealisasi tepat waktu', num: 'Mitigasi terlaksana', den: 'Total risiko prioritas', target: '>= 95%', frek: 'Bulanan / Register Risiko', pj: 'Koordinator ManRisk' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Realisasi Redesain FMEA & Penurunan Skor RPN Kritis', dimensi: 'Keselamatan', tujuan: 'Mencegah kegagalan pada 4 proses kritis (Farmasi, IGD, Cold Chain, Lab)', do: 'Persentase implementasi redesain FMEA & verifikasi penurunan RPN', num: 'Redesain FMEA terlaksana', den: 'Total proses FMEA', target: '>= 95%', frek: 'Bulanan & Semesteran', pj: 'Koordinator ManRisk' }
         ],
+        monthlyRows: [
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Realisasi Mitigasi Profil Risiko Tinggi/Ekstrem', target: 95, unit: '%', months: [78, 82, 85, 88, 90, 92, 94, 95, 96, 98, 98, 100] },
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Realisasi Redesain FMEA & Penurunan Skor RPN Kritis', target: 95, unit: '%', months: [76, 80, 84, 88, 90, 92, 94, 95, 96, 98, 98, 100] }
+        ],
+        hambatanTw1: 'Koneksi internet RME masih tunggal tanpa backup modem 4G & kulkas vaksin belum memakai UPS khusus.',
+        rtlTw1: 'Pasang modem backup 4G RME, UPS cold chain, alarm suhu digital & uji coba SOP form manual darurat.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: 'Risiko Gangguan Jaringan RME & Cold Chain', gap: '2 Kejadian risiko reaktif (ISP & fluktuasi listrik)', penyebab: 'Jaringan internet tunggal tanpa backup & kulkas vaksin belum memakai UPS khusus', rtl: 'Pasang modem backup 4G RME, UPS cold chain, alarm suhu digital & uji SOP manual darurat', evaluasi: 'Skor risiko residual turun ke level Rendah (3–4); 0 kerusakan vaksin sepanjang tahun', status: 'Tercapai' },
-            { periode: 'TW II–III', indikator: 'Pemantauan Redesain FMEA (4 Proses Kritis)', gap: 'RPN Awal 140–252', penyebab: 'Titik rawan pada LASA, identifikasi IGD, cold chain & pelabelan lab', rtl: 'Implementasi penuh redesain FMEA & audit ulang skor S×O×D setiap semester', evaluasi: 'RPN Akhir turun 85%–92% (rentang 12–24) di seluruh 4 proses kritis', status: 'Tercapai' }
+            { indikator: 'Realisasi Mitigasi Profil Risiko Tinggi/Ekstrem', penyebab: 'Jaringan internet tunggal tanpa backup & kulkas vaksin belum memakai UPS khusus', rtl: 'Pasang modem backup 4G RME, UPS cold chain, alarm suhu digital & uji SOP darurat' },
+            { indikator: 'Realisasi Redesain FMEA & Penurunan Skor RPN Kritis', penyebab: 'Titik rawan pada LASA, identifikasi IGD, cold chain & pelabelan lab (RPN 140–252)', rtl: 'Implementasi penuh redesain FMEA & audit ulang skor S×O×D setiap semester' }
         ],
         rekomendasiSop: '1. Review Profil Risiko lintas 5 Klaster ILP secara rutin tiap triwulan pada forum Lokmin.\n2. Tetapkan 1–2 topik FMEA proaktif baru untuk siklus tahun berikutnya berdasarkan insiden/temuan audit.'
     });
@@ -441,21 +481,25 @@ function _loadPresetMfkK3MrSkm() {
         targetLabel: '>= 76,61 (Standar PMK 30/2022)',
         sopUtama: 'SOP Survei SKM 9 Unsur & SOP Penanganan Pengaduan Pelanggan',
         profilList: [
-            { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[0], judul: 'INM 6: Kepuasan Pasien / Masyarakat (SKM 9 Unsur)', dimensi: 'Berorientasi Pasien', tujuan: 'Mengukur kepuasan masyarakat terhadap 9 unsur layanan Puskesmas', do: 'Nilai IKM hasil survei 9 unsur sesuai PermenPANRB 14/2017 skala 0–100', num: 'Total nilai NRR tertimbang × 25', den: 'Skala 100', target: '>= 76,61', frek: 'Bulanan & Semesteran / SKM', pj: 'PJ SKM & Pengaduan' }
+            { id: nextUid('pm'), kat: 'INM', klaster: KLASTER_ILP[0], judul: 'INM 6: Nilai Indeks Kepuasan Masyarakat (SKM 9 Unsur)', dimensi: 'Berorientasi Pasien', tujuan: 'Mengukur kepuasan masyarakat terhadap 9 unsur layanan Puskesmas', do: 'Nilai IKM hasil survei 9 unsur sesuai PermenPANRB 14/2017 skala 0–100', num: 'Total nilai NRR tertimbang × 25', den: 'Skala 100', target: '>= 76,61', frek: 'Bulanan & Semesteran / SKM', pj: 'PJ SKM & Pengaduan' },
+            { id: nextUid('pm'), kat: 'TEKNIS', klaster: KLASTER_ILP[0], judul: 'Ketepatan Penyelesaian Pengaduan Pelanggan Sesuai SLA', dimensi: 'Berorientasi Pasien', tujuan: 'Menjamin respon cepat pengaduan sesuai grading warna Hijau/Kuning/Merah', do: 'Persentase pengaduan terselesaikan dalam batas SLA', num: 'Aduan selesai sesuai SLA', den: 'Total aduan masuk', target: '100%', frek: 'Bulanan / Register Aduan', pj: 'PJ SKM & Pengaduan' }
         ],
         monthlyRows: [
-            { id: nextUid('mv'), cat: 'INM', inmCode: 'INM6', nama: '[INM 6] Nilai Indeks Kepuasan Masyarakat (SKM 9 Unsur)', target: 76.61, unit: '', months: [81.2, 81.8, 82.4, 83.0, 83.8, 84.5, 85.2, 86.0, 86.8, 87.4, 88.0, 88.4] }
+            { id: nextUid('mv'), cat: 'INM', inmCode: 'INM6', nama: '[INM 6] Nilai Indeks Kepuasan Masyarakat (SKM 9 Unsur)', target: 76.61, unit: '', months: [81.2, 81.8, 82.4, 83.0, 83.8, 84.5, 85.2, 86.0, 86.8, 87.4, 88.0, 88.4] },
+            { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Ketepatan Penyelesaian Pengaduan Pelanggan Sesuai SLA', target: 100, unit: '%', months: [94, 96, 98, 100, 100, 100, 100, 100, 100, 100, 100, 100] }
         ],
+        hambatanTw1: 'Unsur Waktu Penyelesaian (U3) terendah karena antrean Senin pagi & standing QR Code SKM baru terpasang di loket.',
+        rtlTw1: 'Aktifkan loket prioritas lansia/ibu hamil, pisahkan jalur obat racikan & pasang 14 standing QR Code SKM di seluruh ruang.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: '[INM 6] Unsur Waktu Penyelesaian (U3) & Antrean', gap: 'U3 terendah (80,5) & aduan antrean Senin pagi', penyebab: 'Penumpukan pendaftaran pagi & jalur obat racikan tercampur', rtl: 'Aktifkan loket prioritas lansia/ibu hamil, tambahan petugas jam puncak & pisahkan jalur obat racikan', evaluasi: 'Nilai IKM naik konsisten dari 81,8 (TW I) menjadi 87,9 (TW IV)', status: 'Tercapai' },
-            { periode: 'TW II–III', indikator: 'Pencatatan Keluhan & Akses Survei QR SKM', gap: 'QR SKM baru terpasang di loket depan', penyebab: 'Belum ada standing QR di 14 poli & keluhan lisan belum seluruhnya dicatat', rtl: 'Pasang 14 standing acrylic QR SKM & sosialisasi SLA grading warna (Hijau/Kuning/Merah)', evaluasi: '100% pengaduan tertangani sesuai SLA & partisipasi responden meningkat 2× lipat', status: 'Tercapai' }
+            { indikator: '[INM 6] Nilai Indeks Kepuasan Masyarakat (SKM 9 Unsur)', penyebab: 'Penumpukan pendaftaran pagi & jalur obat racikan tercampur', rtl: 'Aktifkan loket prioritas lansia/ibu hamil, tambahan petugas jam puncak & pisahkan jalur obat racikan' },
+            { indikator: 'Ketepatan Penyelesaian Pengaduan Pelanggan Sesuai SLA', penyebab: 'Keluhan lisan di poli belum seluruhnya masuk register & QR aduan belum tersebar', rtl: 'Pasang 14 standing acrylic QR SKM/Aduan & sosialisasi SLA grading warna' }
         ],
         rekomendasiSop: '1. Pertahankan publikasi hasil SKM dan tindak lanjut pengaduan di papan informasi serta website Puskesmas.\n2. Lanjutkan penataan ruang tunggu prioritas lansia/ibu hamil.'
     });
 }
 
 // ==========================================================================
-// 4. PRESET TAB 13 (INDUK: IMPP + 6 INM + RTM I–IV) & TAB 12 (AUDIT SOP INM/IMPP/IMPEL)
+// 4. PRESET TAB 13 (INDUK) & TAB 12 (AUDIT SOP) — OTOMATIS TARIK DARI 12 TAB
 // ==========================================================================
 
 function _loadPresetIndukAndAudit() {
@@ -465,6 +509,7 @@ function _loadPresetIndukAndAudit() {
     ind.subjudul = 'Konsolidasi 12 Tim Mutu, Penetapan & Monitoring IMPP, Rekap Kumulatif 6 INM & Hasil RTM';
     ind.penyusun = 'Ketua Tim Mutu & Seluruh Tim Mutu ' + (state.cfg.puskesmas || 'UPTD Puskesmas Jambesari');
     ind.ringkasanNarasi = '';
+    ind.ringkasanByPeriod = { tw1: '', tw2: '', tw3: '', tahunan: '' };
 
     ind.imppSel = [
         { id: nextUid('ip'), klaster: KLASTER_ILP[4], kandidat: 'Kelengkapan Pengisian Rekam Medis Elektronik (RME) <= 24 Jam', hr: 5, hv: 5, hc: 4, pp: 5, skor: '', sop: 'SOP Pengisian Kelengkapan Rekam Medis Elektronik <= 24 Jam', sepakat: true },
@@ -484,16 +529,12 @@ function _loadPresetIndukAndAudit() {
     ind.imppMonthly = [
         { id: nextUid('mv'), cat: 'IMPP', nama: '[IMPP] Kelengkapan Pengisian RME <= 24 Jam', target: 95, unit: '%', months: [81, 84, 88, 91, 93, 95, 95.5, 96, 96.5, 97, 97.5, 98] }
     ];
-
-    ind.analisisIlp = 'Konsolidasi kinerja 12 Tim Mutu (5 Tim Mutu Klaster ILP, PPI, KP, MFK, K3, ManRisk, SKM, dan Audit Internal) berjalan selaras antar periode Triwulan I hingga Akhir Tahun. Setiap indikator INM dikelola langsung oleh tim pemiliknya (Klaster 2 untuk ANC, Klaster 4 untuk TB SO, Tim PPI untuk Kebersihan Tangan & APD, Tim KP untuk Identifikasi Pasien, serta Tim SKM untuk Kepuasan Masyarakat) dan terakumulasi otomatis pada Laporan Induk Ketua Tim Mutu.';
-    ind.evaluasiPeriode = 'Pemantauan berjenjang per triwulan memungkinkan hambatan lapangan pada awal tahun (seperti kepatuhan dinas shift, kelengkapan RME, dan sinkronisasi jejaring PMB) segera dikoreksi melalui RTL terukur. Progres capaian 6 INM meningkat bertahap dari 1/6 INM tercapai pada TW I, 4/6 INM pada TW II, hingga mencapai 6/6 INM memenuhi standar nasional PMK 30/2022 pada TW III dan Akhir Tahun, diikuti pencapaian IMPP Kelengkapan RME <= 24 Jam sebesar 97,5%.';
-    ind.rekomendasiRtm = '1. Pertahankan publikasi terbuka Papan Skor Mutu bulanan untuk 6 INM, IMPP, dan IMPEL 5 Klaster ILP.\n2. Lanjutkan jadwal Audit Internal berbasis kepatuhan SOP terhadap indikator wajib (INM, IMPP, PPI) serta indikator prioritas IMPEL klaster.\n3. Prioritaskan dukungan anggaran BLUD/BOK tahun berikutnya untuk kalibrasi alkes MFK, pemeliharaan sarana K3, buffer stock APD/handrub, dan pemeliharaan infrastruktur RME.';
     ind.penutup = 'Demikian Laporan Induk Program Mutu, Keselamatan Pasien & Audit Internal ' + (state.cfg.puskesmas || 'UPTD Puskesmas Jambesari') + ' Tahun ' + yr + ' ini disusun sebagai bahan pertanggungjawaban resmi pada Rapat Tinjauan Manajemen (RTM), pelaporan Dinas Kesehatan, serta bukti pemenuhan standar akreditasi.';
     ind.lampirans = buildTeamInstrumentLampirans('induk', yr);
 
-    // TAB 12: TIM AUDIT INTERNAL & RTM (MENCAKUP INM, IMPP, PPI & IMPEL)
+    // TAB 12: TIM AUDIT INTERNAL — LANGSUNG MENARIK OTOMATIS DARI SEMUA TAB LAINNYA
     var d12 = state.tabs.audit;
-    d12.specs.aud_rnc = buildAutoAuditPlanFromTabs().slice(0, 12);
+    d12.specs.aud_rnc = buildAutoAuditPlanFromTabs('tahunan');
     d12.specs.aud_til = [
         { id: nextUid('at'), unit: 'Tim KP / IGD & Farmasi [INM 3]', sop: 'SOP Identifikasi Pasien 2 Identitas Aktif', krt: 'Petugas menanyakan Nama Lengkap & Tanggal Lahir aktif sebelum obat/tindakan', mtd: 'Observasi Langsung', patuh: '18/20 (90%)', fkt: '2 kasus jam sibuk IGD hanya menyebut nama tanpa konfirmasi tgl lahir', st: 'Tidak Sesuai' },
         { id: nextUid('at'), unit: 'Lintas Klaster [IMPP]', sop: 'SOP Pengisian Kelengkapan RME <= 24 Jam', krt: 'Kolom SOAP, ICD-10, edukasi & TTE terisi lengkap <= 24 jam', mtd: 'Telusur RME', patuh: '24/30 (80%)', fkt: '6 berkas kunjungan Senin pagi belum melengkapi catatan edukasi', st: 'Tidak Sesuai' },
@@ -514,20 +555,22 @@ function _loadPresetIndukAndAudit() {
 
     _populateTeamAccredPreset('audit', {
         klaster: KLASTER_ILP[0], kat: 'TEKNIS', pj: 'Ketua Tim Audit Internal',
-        indikator: 'Ketepatan Penyelesaian Tindak Lanjut Temuan Audit SOP <= 30 Hari', base: 82, target: 90, unit: '%', dimensi: 'Efektif',
+        indikator: 'Ketepatan Penyelesaian LKS Audit Internal <= 30 Hari', base: 82, target: 90, unit: '%', dimensi: 'Efektif',
         sopUtama: 'SOP Audit Internal Berbasis Prosedur & Tindak Lanjut RTM',
         monthlyRows: [
             { id: nextUid('mv'), cat: 'TEKNIS', nama: 'Ketepatan Penyelesaian LKS Audit Internal <= 30 Hari', target: 90, unit: '%', months: [82, 85, 88, 90, 92, 94, 95, 96, 98, 100, 100, 100] }
         ],
+        hambatanTw1: 'Auditee belum melampirkan bukti objektif penutupan LKS secara lengkap & belum ada pengingat H-7.',
+        rtlTw1: 'Terapkan daftar tilik langkah kritis SOP, pendampingan format bukti LKS & pengingat H-7.',
         pdsaList: [
-            { periode: 'TW I–II', indikator: 'Audit Kepatuhan SOP (INM, IMPP, PPI & IMPEL) & Penutupan LKS', gap: 'TW I: 85% tepat waktu (Tgt >= 90%)', penyebab: 'Auditee belum melampirkan bukti objektif lengkap & belum ada pengingat H-7', rtl: 'Terapkan daftar tilik langkah kritis SOP, pendampingan format LKS & pengingat H-7', evaluasi: 'TW III–IV 100% temuan Closed tepat waktu <= 30 hari & dilaporkan di RTM', status: 'Tercapai' }
+            { indikator: 'Ketepatan Penyelesaian LKS Audit Internal <= 30 Hari', penyebab: 'Auditee belum melampirkan bukti objektif lengkap & belum ada pengingat H-7', rtl: 'Terapkan daftar tilik langkah kritis SOP, pendampingan format LKS & pengingat H-7' }
         ],
         rekomendasiSop: '1. Pertahankan penarikan objek audit otomatis dari kinerja indikator wajib (INM, IMPP, PPI) dan prioritas IMPEL klaster.\n2. Laksanakan audit 2 siklus per tahun (Mei & November) sebagai bahan utama RTM.'
     });
 
-    // GENERATE OTOMATIS LAMPIRAN HASIL RTM I–IV SETELAH SELURUH 12 TAB TERISI
-    ind.rtmRecords = buildAutoRtmRecordsFromTabs();
+    // SINKRONISASI FINAL LAPORAN INDUK (6 INM, IMPP, RTM I–IV & NARASI PER PERIODE TW I–TAHUNAN)
     ind.showRtmLampiran = true;
+    syncIndukFrom12Tabs('tahunan');
 }
 
 function loadFullMutuPresets() {
