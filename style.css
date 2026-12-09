@@ -962,6 +962,63 @@ input:focus, select:focus, textarea:focus {
 .tree-arrow-down { text-align: center; font-weight: bold; font-size: 9.5pt; line-height: 1; margin: 1mm 0; }
 
 /* ============================================================ */
+/* TAMBAHAN GAYA v3.0: TOGGLE SAMBUNG/PISAH, TW I–IV & INM      */
+/* ============================================================ */
+.join-btn {
+    padding: 2px 6px !important;
+    font-size: 0.64rem !important;
+    font-weight: 700;
+    border-radius: 5px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    height: 23px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+}
+
+.join-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+.join-btn.is-joined {
+    background: #dcfce7;
+    border-color: #10b981;
+    color: #065f46;
+}
+
+.tw-eval-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 3.5px solid #0f766e;
+    border-radius: 7px;
+    padding: 8px;
+    margin-bottom: 7px;
+}
+
+.inm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+    font-size: 0.61rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+}
+
+.lamp-outro-note {
+    margin-top: 1.8mm;
+    font-size: calc(var(--doc-font-size) - 0.8pt);
+    line-height: 1.3;
+    text-align: justify;
+    white-space: pre-line;
+}
+
+/* ============================================================ */
 /* MEDIA PRINT PRESISI: CAMPURAN PORTRAIT & LANDSCAPE           */
 /* ============================================================ */
 @media print {
